@@ -12,6 +12,8 @@ bedside table in landscape while music plays through a Bluetooth speaker.
   <img src="docs/reel.png" width="560" alt="A vertical-hero scene">
   &nbsp;
   <img src="docs/settings.png" width="220" alt="Settings with live preview">
+  &nbsp;
+  <img src="docs/widget.png" width="220" alt="Home-screen widget sizes">
 </p>
 
 ## What it does
@@ -25,6 +27,10 @@ bedside table in landscape while music plays through a Bluetooth speaker.
   and land, or spin in from afar. Words appear only as they're sung (0.5 s early, so the
   animation lands on the beat). Held notes fill up and glow.
 - **Classic style**: a smooth scrolling list with a karaoke wipe. Double-tap to switch styles.
+- **Home-screen widget**: the line being sung, lit up word by word, with the next line
+  below. It resizes from 4×1 (just the line) to large (previous, current and next lines),
+  and shows a thin clock when nothing is playing. It only updates while the screen is on
+  and music is playing. Background opacity, word highlighting and the title line are adjustable.
 - **Idle clock**: a big, thin clock that drifts slowly to protect the panel.
 - Hindi/Devanagari and other scripts render as the source provides them.
 
@@ -52,6 +58,7 @@ A live preview loops a demo song through the real renderer, so changes show inst
   wave, caps for small words, next-line preview, title intro
 - **Timing**: animation lead, sync offset
 - **Screen**: orientation lock, keep screen on, 12/24-hour clock, date
+- **Widget**: word highlighting, title line, background opacity, add-to-home-screen button
 - **Sources**: toggle each source, clear saved lyrics, reset to defaults
 
 ## Lyrics sources
@@ -84,7 +91,7 @@ it's signed with the same key.
 publishes a GitHub Release with the APK attached. To sign CI builds with your key, add
 these repo secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
 
-**Tests.** `ScreenshotTest`, `VideoTest` and `SettingsShotTest` render the UI offline with
+**Tests.** `ScreenshotTest`, `VideoTest`, `SettingsShotTest` and `WidgetShotTest` render the UI offline with
 Robolectric into `shots/`. `LiveSourcesTest` hits the real lyrics APIs.
 
 ## Credits

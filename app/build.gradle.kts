@@ -13,8 +13,8 @@ android {
         applicationId = "com.lyriq.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.5"
+        versionCode = 7
+        versionName = "1.6"
     }
 
     // Release signing comes from keystore.properties (git-ignored). Without it, release

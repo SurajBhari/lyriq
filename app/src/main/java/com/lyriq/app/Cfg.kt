@@ -73,11 +73,15 @@ object K {
     const val SRC_LRCLIB = "src_lrclib"
     const val SRC_NETEASE = "src_netease"
     const val CACHE_GEN = "cache_gen"
+    const val W_WORDS = "widget_words"
+    const val W_BG = "widget_bg"
+    const val W_TITLE = "widget_title"
     fun scene(i: Int) = "scene_$i"
 
     /** Keys that "reset to defaults" wipes (tokens and caches are left alone). */
     val ALL = listOf(
         REEL, BOUNCE, SPEED, MOTION, EXIT, BREATHE, DRIFT, TEXT_SIZE, WEIGHT, TINT, DIM, BRIGHT, GLOW, WAVE,
-        CAPS, NEXT, INTRO, LEAD, OFFSET, ORIENT, KEEP_ON, CLOCK, DATE, SRC_MXM, SRC_LRCLIB, SRC_NETEASE
+        CAPS, NEXT, INTRO, LEAD, OFFSET, ORIENT, KEEP_ON, CLOCK, DATE, SRC_MXM, SRC_LRCLIB, SRC_NETEASE,
+        W_WORDS, W_BG, W_TITLE
     ) + (0 until 6).map { scene(it) }
 }

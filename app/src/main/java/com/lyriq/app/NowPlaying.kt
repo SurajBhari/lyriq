@@ -13,8 +13,13 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 
-/** Exists only so the user can grant notification access (needed to read media sessions). */
-class MediaListener : NotificationListenerService()
+/**
+ * Exists so the user can grant notification access (needed to read media sessions). While
+ * it's bound, Android keeps the app process alive, which is what lets widgets stay live.
+ */
+class MediaListener : NotificationListenerService() {
+    override fun onListenerConnected() = WidgetEngine.get(this).kick(true)
+}
 
 /** Follows whichever app is playing music and exposes its track + live position. */
 class NowPlaying(private val ctx: Context, private val onChange: () -> Unit) {

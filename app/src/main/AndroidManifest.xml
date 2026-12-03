@@ -28,6 +28,18 @@
             android:label="Lyriq settings"
             android:screenOrientation="sensor" />
 
+        <receiver
+            android:name=".LyricsWidget"
+            android:exported="false"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lyrics_info" />
+        </receiver>
+
         <service
             android:name=".MediaListener"
             android:exported="true"

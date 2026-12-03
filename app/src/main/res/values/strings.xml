@@ -1,0 +1,4 @@
+<resources>
+    <string name="widget_label">Lyrics</string>
+    <string name="widget_desc">The line being sung right now, word by word. A clock when nothing is playing.</string>
+</resources>

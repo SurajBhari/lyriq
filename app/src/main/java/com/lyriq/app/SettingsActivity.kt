@@ -1,6 +1,8 @@
 package com.lyriq.app
 
 import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -206,6 +208,21 @@ class SettingsActivity : Activity() {
         choice(l, "Idle clock", null, listOf("System", "12-hour", "24-hour"), int(K.CLOCK, 0)) { put(K.CLOCK, it) }
         toggle(l, "Show date", "under the idle clock", bool(K.DATE, true)) { put(K.DATE, it); true }
 
+        section(l, "Home-screen widget")
+        toggle(l, "Highlight each word", "words light up as they're sung (off = whole line)", bool(K.W_WORDS, true)) { put(K.W_WORDS, it); true }
+        toggle(l, "Show song title", "small title line above the lyrics", bool(K.W_TITLE, true)) { put(K.W_TITLE, it); true }
+        slider(l, "Background", "how dark the widget's backdrop is", 0, 100, 5, int(K.W_BG, 82), { put(K.W_BG, it) }) {
+            if (it == 0) "clear" else "$it%"
+        }
+        val awm = getSystemService(AppWidgetManager::class.java)
+        if (awm != null && awm.isRequestPinAppWidgetSupported) {
+            button(l, "Add widget to home screen", "or long-press your home screen → Widgets → Lyriq") {
+                awm.requestPinAppWidget(ComponentName(this, LyricsWidget::class.java), null, null)
+            }
+        } else l.addView(label("Long-press your home screen → Widgets → Lyriq", 12.5f, cSub, tfReg).apply {
+            setPadding(0, dp(12f).toInt(), 0, 0)
+        })
+
         section(l, "Lyrics sources")
         toggle(l, "Musixmatch", "word sync, biggest catalogue", bool(K.SRC_MXM, true)) { put(K.SRC_MXM, it); true }
         toggle(l, "LRCLIB", "open database, word and line sync", bool(K.SRC_LRCLIB, true)) { put(K.SRC_LRCLIB, it); true }
@@ -220,6 +237,7 @@ class SettingsActivity : Activity() {
             val e = prefs.edit()
             K.ALL.forEach { e.remove(it) }
             e.apply()
+            WidgetEngine.get(this).kick(true)
             Toast.makeText(this, "Back to defaults", Toast.LENGTH_SHORT).show()
             recreate()
         }
@@ -231,7 +249,10 @@ class SettingsActivity : Activity() {
 
     // ---------------------------------------------------------------- prefs
 
-    private fun changed() = preview.applyConfig(Cfg(prefs))
+    private fun changed() {
+        preview.applyConfig(Cfg(prefs))
+        WidgetEngine.get(this).kick(true)
+    }
     private fun put(k: String, v: Int) = prefs.edit().putInt(k, v).apply()
     private fun put(k: String, v: Boolean) = prefs.edit().putBoolean(k, v).apply()
     private fun int(k: String, d: Int): () -> Int = { prefs.getInt(k, d) }
