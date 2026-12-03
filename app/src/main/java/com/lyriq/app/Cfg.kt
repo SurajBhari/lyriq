@@ -1,0 +1,83 @@
+package com.lyriq.app
+
+import android.content.SharedPreferences
+
+/** Every user setting, read once from SharedPreferences. Defaults live here and only here. */
+class Cfg(p: SharedPreferences) {
+    // style
+    val reel = p.getBoolean(K.REEL, true)
+    val scenes: IntArray = (0 until 6).filter { p.getBoolean(K.scene(it), true) }.toIntArray()
+
+    // motion
+    val bounce = p.getInt(K.BOUNCE, 25)          // 0..100   how much words overshoot and wobble
+    val speed = p.getInt(K.SPEED, 100)           // 50..200  % animation speed
+    val motion = p.getInt(K.MOTION, 100)         // 0..150   % rotation / skew / travel
+    val exitMs = p.getInt(K.EXIT, 380)           // 150..900 how long a phrase takes to leave
+    val breathe = p.getBoolean(K.BREATHE, true)  // settled words float gently
+    val drift = p.getBoolean(K.DRIFT, true)      // slow camera push-in over a phrase
+
+    // look
+    val textSize = p.getInt(K.TEXT_SIZE, 100)    // 70..140 %
+    val weight = p.getInt(K.WEIGHT, 780)         // 400..900 main-word weight
+    val tint = p.getInt(K.TINT, 30)              // 0..100 % album colour mixed into the hero word
+    val dim = p.getInt(K.DIM, 50)                // 0..90 % how much sung words fade back
+    val bright = p.getInt(K.BRIGHT, 100)         // 30..100 % overall brightness
+    val glow = p.getBoolean(K.GLOW, true)
+    val wave = p.getBoolean(K.WAVE, true)
+    val caps = p.getBoolean(K.CAPS, true)
+    val nextLine = p.getBoolean(K.NEXT, true)
+    val intro = p.getBoolean(K.INTRO, true)
+
+    // timing
+    val lead = p.getInt(K.LEAD, 500)             // 0..1000 ms lyrics run ahead of audio
+    val offset = p.getLong(K.OFFSET, 0)          // -5000..5000 ms sync nudge
+
+    // screen
+    val orient = p.getInt(K.ORIENT, 0)           // 0 auto, 1 landscape, 2 portrait
+    val keepOn = p.getBoolean(K.KEEP_ON, true)
+    val clock = p.getInt(K.CLOCK, 0)             // 0 system, 1 12-hour, 2 24-hour
+    val date = p.getBoolean(K.DATE, true)
+
+    // sources
+    val srcMxm = p.getBoolean(K.SRC_MXM, true)
+    val srcLrclib = p.getBoolean(K.SRC_LRCLIB, true)
+    val srcNetease = p.getBoolean(K.SRC_NETEASE, true)
+}
+
+object K {
+    const val PREFS = "lyriq"
+    const val REEL = "reel"
+    const val BOUNCE = "bounce"
+    const val SPEED = "speed"
+    const val MOTION = "motion"
+    const val EXIT = "exit_ms"
+    const val BREATHE = "breathe"
+    const val DRIFT = "drift"
+    const val TEXT_SIZE = "text_size"
+    const val WEIGHT = "weight"
+    const val TINT = "tint"
+    const val DIM = "dim"
+    const val BRIGHT = "bright"
+    const val GLOW = "glow"
+    const val WAVE = "wave"
+    const val CAPS = "caps"
+    const val NEXT = "next_line"
+    const val INTRO = "intro"
+    const val LEAD = "lead"
+    const val OFFSET = "offset"
+    const val ORIENT = "orient"
+    const val KEEP_ON = "keep_on"
+    const val CLOCK = "clock"
+    const val DATE = "date"
+    const val SRC_MXM = "src_mxm"
+    const val SRC_LRCLIB = "src_lrclib"
+    const val SRC_NETEASE = "src_netease"
+    const val CACHE_GEN = "cache_gen"
+    fun scene(i: Int) = "scene_$i"
+
+    /** Keys that "reset to defaults" wipes (tokens and caches are left alone). */
+    val ALL = listOf(
+        REEL, BOUNCE, SPEED, MOTION, EXIT, BREATHE, DRIFT, TEXT_SIZE, WEIGHT, TINT, DIM, BRIGHT, GLOW, WAVE,
+        CAPS, NEXT, INTRO, LEAD, OFFSET, ORIENT, KEEP_ON, CLOCK, DATE, SRC_MXM, SRC_LRCLIB, SRC_NETEASE
+    ) + (0 until 6).map { scene(it) }
+}

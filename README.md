@@ -1,0 +1,92 @@
+# Lyriq
+
+A tiny (~190 KB) Android app with one job: show synced lyrics for whatever is playing on
+your phone, on a pure-black AMOLED screen, with kinetic typography. Built to sit on a
+bedside table in landscape while music plays through a Bluetooth speaker.
+
+<p align="center">
+  <img src="docs/motion.gif" width="640" alt="Kinetic lyrics in motion">
+</p>
+
+<p align="center">
+  <img src="docs/reel.png" width="560" alt="A vertical-hero scene">
+  &nbsp;
+  <img src="docs/settings.png" width="220" alt="Settings with live preview">
+</p>
+
+## What it does
+- **Works with any player**: Spotify, YouTube Music, JioSaavn, Apple Music… It reads the
+  phone's media session, so there's no per-app setup.
+- **Word-by-word sync** when a source has it, with smooth interpolation for line-synced lyrics.
+- **Three lyrics sources queried in parallel**: word-synced results show immediately and the
+  best result wins. Results are cached on the device.
+- **Kinetic "reel" style** (default): every phrase becomes a scene with its own motion.
+  Words slam in, flash one at a time, slide along a tilted line, stand vertical, fall
+  and land, or spin in from afar. Words appear only as they're sung (0.5 s early, so the
+  animation lands on the beat). Held notes fill up and glow.
+- **Classic style**: a smooth scrolling list with a karaoke wipe. Double-tap to switch styles.
+- **Idle clock**: a big, thin clock that drifts slowly to protect the panel.
+- Hindi/Devanagari and other scripts render as the source provides them.
+
+## Install
+1. Download the APK from [Releases](../../releases) (or build it, see below) and open it on the phone.
+2. Open Lyriq and tap the screen to grant **Notification access**. This is how Android lets
+   an app see what's playing and the playback position.
+   - Android 13+: if the toggle is greyed out, go to **Settings → Apps → Lyriq → ⋮ → Allow
+     restricted settings**, then try again.
+3. Play music.
+
+## Using it
+| Gesture | Does |
+|---|---|
+| Tap | Shows controls: sync `−`/`+` (0.25 s steps), **settings**, **search again** |
+| Double-tap | Switches kinetic ↔ classic style |
+| Long-press | Opens settings |
+| Drag | Scrolls lyrics in classic style (snaps back) |
+
+### Settings
+A live preview loops a demo song through the real renderer, so changes show instantly.
+- **Motion**: bounce (calm by default), speed, motion amount, exit time, breathing, camera push-in
+- **Scenes**: turn each of Slam, Tilt, Flash, Cascade, Vertical and Spin zoom on or off
+- **Text**: size, weight, album-colour tint, fade for sung words, brightness, glow, letter
+  wave, caps for small words, next-line preview, title intro
+- **Timing**: animation lead, sync offset
+- **Screen**: orientation lock, keep screen on, 12/24-hour clock, date
+- **Sources**: toggle each source, clear saved lyrics, reset to defaults
+
+## Lyrics sources
+| Source | Sync |
+|---|---|
+| Musixmatch | word (richsync) / line |
+| LRCLIB | word (lyricsfile) / line / plain |
+| NetEase | word (YRC) / line |
+
+## Build
+Requires JDK 17 and the Android SDK (platform 35).
+
+```sh
+./gradlew assembleRelease
+# → app/build/outputs/apk/release/app-release.apk
+```
+
+**Signing.** Put a `keystore.properties` next to `settings.gradle.kts`:
+```properties
+storeFile=lyriq.keystore
+storePassword=…
+keyAlias=…
+keyPassword=…
+```
+Both files are git-ignored. Without them, release builds are signed with the debug key.
+Keep your keystore safe: Android only installs an update over an existing install if
+it's signed with the same key.
+
+**CI.** `.github/workflows/build.yml` builds the APK on every push. Pushing a `v*` tag
+publishes a GitHub Release with the APK attached. To sign CI builds with your key, add
+these repo secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
+
+**Tests.** `ScreenshotTest`, `VideoTest` and `SettingsShotTest` render the UI offline with
+Robolectric into `shots/`. `LiveSourcesTest` hits the real lyrics APIs.
+
+## Credits
+Typeface: [Inter Tight](https://github.com/rsms/inter) (SIL Open Font License, see
+`app/src/main/assets/fonts/OFL.txt`).

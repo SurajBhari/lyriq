@@ -1,0 +1,19 @@
+# build output
+build/
+.gradle/
+.kotlin/
+*.apk
+*.aab
+
+# machine-specific
+local.properties
+.idea/
+*.iml
+
+# signing: never commit these
+*.keystore
+*.jks
+keystore.properties
+
+# local render output (tests write here)
+shots/
