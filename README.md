@@ -31,6 +31,9 @@ bedside table in landscape while music plays through a Bluetooth speaker.
   below. It resizes from 4×1 (just the line) to large (previous, current and next lines),
   and shows a thin clock when nothing is playing. It only updates while the screen is on
   and music is playing. Background opacity, word highlighting and the title line are adjustable.
+- **Self-updating**: when you open the app it checks GitHub Releases (at most every 6 hours). If
+  there's a newer version, it offers to download it and hands it to Android's installer. Android
+  only accepts an update signed with the same key, so a tampered download can't replace the app.
 - **Idle clock**: a big, thin clock that drifts slowly to protect the panel.
 - Hindi/Devanagari and other scripts render as the source provides them.
 
@@ -60,6 +63,7 @@ A live preview loops a demo song through the real renderer, so changes show inst
 - **Screen**: orientation lock, keep screen on, 12/24-hour clock, date
 - **Widget**: word highlighting, title line, background opacity, add-to-home-screen button
 - **Sources**: toggle each source, clear saved lyrics, reset to defaults
+- **Updates**: automatic checks on or off, plus a "check now" button
 
 ## Lyrics sources
 | Source | Sync |
@@ -94,7 +98,8 @@ Releases are published only when these repo secrets are set (so the APK installs
 existing ones): `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
 
 **Tests.** `ScreenshotTest`, `VideoTest`, `SettingsShotTest` and `WidgetShotTest` render the UI offline with
-Robolectric into `shots/`. `LiveSourcesTest` hits the real lyrics APIs.
+Robolectric into `shots/`. `LiveSourcesTest` hits the real lyrics APIs, and `UpdaterTest` checks the
+latest GitHub release and downloads its APK.
 
 ## Credits
 Typeface: [Inter Tight](https://github.com/rsms/inter) (SIL Open Font License, see

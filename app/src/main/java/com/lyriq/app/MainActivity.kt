@@ -56,6 +56,8 @@ class MainActivity : Activity(), StageView.Listener {
         super.onResume()
         applySettings()
         immersive()
+        Updater.resume(this)
+        Updater.check(this)
         val ok = np.start()
         stage.setAccess(ok)
         if (ok) sync()

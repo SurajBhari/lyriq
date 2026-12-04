@@ -76,12 +76,16 @@ object K {
     const val W_WORDS = "widget_words"
     const val W_BG = "widget_bg"
     const val W_TITLE = "widget_title"
+    const val UPDATE_AUTO = "update_auto"
+    const val UPDATE_LAST = "update_last_check"
+    const val UPDATE_SKIP = "update_skip"
+    const val UPDATE_PENDING = "update_pending"
     fun scene(i: Int) = "scene_$i"
 
     /** Keys that "reset to defaults" wipes (tokens and caches are left alone). */
     val ALL = listOf(
         REEL, BOUNCE, SPEED, MOTION, EXIT, BREATHE, DRIFT, TEXT_SIZE, WEIGHT, TINT, DIM, BRIGHT, GLOW, WAVE,
         CAPS, NEXT, INTRO, LEAD, OFFSET, ORIENT, KEEP_ON, CLOCK, DATE, SRC_MXM, SRC_LRCLIB, SRC_NETEASE,
-        W_WORDS, W_BG, W_TITLE
+        W_WORDS, W_BG, W_TITLE, UPDATE_AUTO, UPDATE_SKIP
     ) + (0 until 6).map { scene(it) }
 }

@@ -58,6 +58,7 @@ class SettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         preview.applyConfig(Cfg(prefs))
+        Updater.resume(this)
     }
 
     // ------------------------------------------------------------------ page
@@ -230,6 +231,13 @@ class SettingsActivity : Activity() {
         button(l, "Clear saved lyrics", "fetch everything fresh next time") {
             LyricsRepo.clearCache(this)
             Toast.makeText(this, "Saved lyrics cleared", Toast.LENGTH_SHORT).show()
+        }
+
+        section(l, "Updates")
+        toggle(l, "Check for updates automatically", "looks for a new release when you open Lyriq (at most every 6 hours)",
+            bool(K.UPDATE_AUTO, true)) { put(K.UPDATE_AUTO, it); true }
+        button(l, "Check for updates now", "you're on ${Updater.currentVersion(this)}  ·  releases come from github.com/${Updater.REPO}") {
+            Updater.check(this, manual = true)
         }
 
         section(l, "")
