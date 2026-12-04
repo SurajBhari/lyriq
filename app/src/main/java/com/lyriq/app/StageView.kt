@@ -376,6 +376,7 @@ class StageView(ctx: Context) : View(ctx) {
         }
         if (aCtl > 0.01f && mode != Mode.IDLE) drawScrim(c)
         drawHud(c, t)
+        if (aCtl > 0.01f && mode == Mode.IDLE) drawIdleControls(c, aCtl * br)
         drawNotice(c, now)
 
         if (mode == Mode.IDLE && now - noticeAt > 2600 && aCard < 0.004f && aLyr < 0.004f && aIdle > 0.995f && aCtl < 0.004f) {
@@ -1439,78 +1440,111 @@ class StageView(ctx: Context) : View(ctx) {
         c.drawRect(0f, top, width.toFloat(), h, pScrim)
     }
 
-    private fun drawControls(c: Canvas, a: Float, barY: Float) {
-        val w = width.toFloat()
-        val y = barY - 26f * dp
-        val pad = 14f * dp
+    private val pIcon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = Color.WHITE
+    }
+    private val arc = RectF()
 
-        // main row, left: sync offset for the current speaker
+    private fun clearHits() {
+        for (r in arrayOf(rMinus, rPlus, rRetry, rSettings, rHistory, rShare, rPrev, rPlay, rNext)) r.setEmpty()
+    }
+
+    private fun drawControls(c: Canvas, a: Float, barY: Float) {
+        clearHits()
+        val w = width.toFloat()
+        val y = barY - 30f * dp            // centre line of the main row
+        val pad = 14f * dp
+        val s = ts * 0.24f                 // icon half-size
+        val step = ts * 1.25f              // icon spacing
+
+        // left: sync offset for the current speaker
         pSemi.textSize = ts * 0.62f
         pSmall.textSize = ts * 0.40f
+        val base = y + ts * 0.20f
         var x = padL
         pSemi.alpha = a255(0.85f * a)
-        val mw = pSemi.measureText("−")
-        c.drawText("−", x, y, pSemi)
-        rMinus.set(x - pad, y - ts * 0.9f, x + mw + pad, y + pad)
+        val mw = pSemi.measureText("\u2212")
+        c.drawText("\u2212", x, base, pSemi)
+        rMinus.set(x - pad, y - ts * 0.7f, x + mw + pad, y + ts * 0.7f)
         x += mw + 18f * dp
         val off = String.format(Locale.US, "%+.2fs", offsetMs / 1000f)
         pSmall.alpha = a255(0.75f * a)
-        c.drawText(off, x, y - ts * 0.04f, pSmall)
+        c.drawText(off, x, base - ts * 0.04f, pSmall)
         x += pSmall.measureText(off) + 18f * dp
         val pw = pSemi.measureText("+")
-        c.drawText("+", x, y, pSemi)
-        rPlus.set(x - pad, y - ts * 0.9f, x + pw + pad, y + pad)
+        c.drawText("+", x, base, pSemi)
+        rPlus.set(x - pad, y - ts * 0.7f, x + pw + pad, y + ts * 0.7f)
         x += pw + 16f * dp
-        pSmall.alpha = a255(0.30f * a)
-        val syncLabel = if (outputName.isEmpty()) "sync" else "sync  ·  $outputName"
-        val sl = TextUtils.ellipsize(syncLabel, pSmall, max(ts, w * 0.30f), TextUtils.TruncateAt.END).toString()
-        c.drawText(sl, x, y - ts * 0.04f, pSmall)
-        val leftEnd = x + pSmall.measureText(sl) + 24f * dp
+        if (outputName.isNotEmpty()) {
+            pSmall.textSize = ts * 0.32f
+            pSmall.alpha = a255(0.32f * a)
+            val sl = TextUtils.ellipsize(outputName, pSmall, max(ts, w * 0.18f), TextUtils.TruncateAt.END).toString()
+            c.drawText(sl, x, base - ts * 0.06f, pSmall)
+            x += pSmall.measureText(sl)
+        }
+        val leftEnd = x + 20f * dp
 
-        // main row, right: text buttons, wrapping upwards if they'd run into the sync controls
-        val buttons = listOf("search again" to rRetry, "settings" to rSettings, "history" to rHistory, "share" to rShare)
-        var bx = w - padR
-        var by = y
-        var rows = 1
-        for ((label, r) in buttons) {
-            val bw = pSmall.measureText(label)
-            if (bx - bw < (if (rows == 1) leftEnd else padL)) { bx = w - padR; by -= ts * 0.95f; rows++ }
-            val lx = bx - bw
-            pSmall.alpha = a255((if (label == "share") 0.85f else 0.70f) * a)
-            c.drawText(label, lx, by - ts * 0.04f, pSmall)
-            r.set(lx - pad * 0.6f, by - ts * 0.8f, bx + pad * 0.6f, by + pad * 0.6f)
-            bx = lx - 26f * dp
+        // right: share, history, settings, search again (as icons)
+        val icons = listOf(4 to rShare, 5 to rHistory, 6 to rSettings, 7 to rRetry)
+        var ix = w - padR - s
+        val rightStart = w - padR - step * (icons.size - 1) - s * 2f
+        for ((k, r) in icons.reversed()) {
+            pIcon.alpha = a255(0.80f * a)
+            drawIcon(c, k, ix, y, s)
+            r.set(ix - step / 2f, y - ts * 0.7f, ix + step / 2f, y + ts * 0.7f)
+            ix -= step
         }
 
-        // transport: previous, play / pause, next (controls whichever app is playing)
-        val yT = y - (rows - 1) * ts * 0.95f - ts * 1.45f
-        val s = ts * 0.26f
-        val gap = ts * 1.7f
+        // transport, centred; moves up a row when the screen is too narrow for one row
+        val gap = ts * 1.5f
+        val hr = ts * 0.7f
         val cx = w / 2f
+        var yT = y
+        if (cx - gap - hr < leftEnd || cx + gap + hr > rightStart) {
+            yT = y - ts * 1.5f
+        }
         pFill.color = Color.WHITE
         pFill.alpha = a255(0.85f * a)
         drawIcon(c, 0, cx - gap, yT, s * 0.85f)
         drawIcon(c, if (playing) 2 else 1, cx, yT, s * 1.1f)
         drawIcon(c, 3, cx + gap, yT, s * 0.85f)
-        val hr = ts * 0.75f
         rPrev.set(cx - gap - hr, yT - hr, cx - gap + hr, yT + hr)
         rPlay.set(cx - hr, yT - hr, cx + hr, yT + hr)
         rNext.set(cx + gap - hr, yT - hr, cx + gap + hr, yT + hr)
 
-        // what we found + how to drive it
-        pSmall.textSize = ts * 0.32f
-        pSmall.alpha = a255(0.42f * a)
-        val parts = arrayListOf(lyrics?.label ?: if (searching) "searching…" else "no lyrics")
-        if (cfg.swipe) parts += "swipe to skip"
-        parts += "double-tap to switch style"
-        parts += "hold for settings"
-        var hl = parts.joinToString("   ·   ")
-        while (parts.size > 1 && pSmall.measureText(hl) > w - padL - padR) { parts.removeAt(parts.size - 1); hl = parts.joinToString("   ·   ") }
-        c.drawText(hl, padL, yT - ts * 1.05f, pSmall)
+        // tiny source label
+        pSmall.textSize = ts * 0.30f
+        pSmall.alpha = a255(0.36f * a)
+        val src = lyrics?.label ?: if (searching) "searching\u2026" else "no lyrics"
+        c.drawText(src, padL, min(yT, y) - ts * 1.05f, pSmall)
+    }
+
+    /** With nothing on screen but the clock: a quiet row of icons (history, settings, and play if a song is paused). */
+    private fun drawIdleControls(c: Canvas, a: Float) {
+        clearHits()
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val s = min(w, h) * 0.024f
+        val step = s * 5f
+        val y = h - inB - max(48f * dp, h * 0.09f)
+        val items = ArrayList<Pair<Int, RectF>>()
+        if (track != null && access) items += (if (playing) 2 else 1) to rPlay
+        items += 5 to rHistory
+        items += 6 to rSettings
+        var x = w / 2f - step * (items.size - 1) / 2f
+        for ((k, r) in items) {
+            pIcon.alpha = a255(0.6f * a)
+            pFill.color = Color.WHITE
+            pFill.alpha = a255(0.6f * a)
+            drawIcon(c, k, x, y, s)
+            r.set(x - step / 2f, y - step / 2f, x + step / 2f, y + step / 2f)
+            x += step
+        }
     }
 
     /** 0 previous, 1 play, 2 pause, 3 next; centred on (cx, cy), half-height s. */
     private fun drawIcon(c: Canvas, kind: Int, cx: Float, cy: Float, s: Float) {
+        if (kind >= 4) { drawOutline(c, kind, cx, cy, s); return }
         val p = iconPath
         p.reset()
         when (kind) {
@@ -1530,6 +1564,55 @@ class StageView(ctx: Context) : View(ctx) {
             }
         }
         c.drawPath(p, pFill)
+    }
+
+    /** Line icons: 4 share, 5 history, 6 settings, 7 search again. */
+    private fun drawOutline(c: Canvas, kind: Int, cx: Float, cy: Float, s: Float) {
+        val p = iconPath
+        p.reset()
+        pIcon.strokeWidth = max(1.5f * dp, s * 0.16f)
+        when (kind) {
+            4 -> { // tray with an arrow leaving it
+                p.moveTo(cx - s * 0.45f, cy - s * 0.15f); p.lineTo(cx - s * 0.85f, cy - s * 0.15f)
+                p.lineTo(cx - s * 0.85f, cy + s * 0.95f); p.lineTo(cx + s * 0.85f, cy + s * 0.95f)
+                p.lineTo(cx + s * 0.85f, cy - s * 0.15f); p.lineTo(cx + s * 0.45f, cy - s * 0.15f)
+                p.moveTo(cx, cy + s * 0.35f); p.lineTo(cx, cy - s * 1.05f)
+                p.moveTo(cx - s * 0.42f, cy - s * 0.63f); p.lineTo(cx, cy - s * 1.05f); p.lineTo(cx + s * 0.42f, cy - s * 0.63f)
+            }
+            5 -> { // clock with a turn-back arrow
+                arc.set(cx - s, cy - s, cx + s, cy + s)
+                p.addArc(arc, 150f, 300f)
+                val ax = cx + s * cos(PI.toFloat() * 150f / 180f)
+                val ay = cy + s * sin(PI.toFloat() * 150f / 180f)
+                p.moveTo(ax - s * 0.42f, ay - s * 0.05f); p.lineTo(ax, ay); p.lineTo(ax + s * 0.12f, ay - s * 0.42f)
+                p.moveTo(cx, cy - s * 0.52f); p.lineTo(cx, cy); p.lineTo(cx + s * 0.38f, cy + s * 0.25f)
+            }
+            6 -> { // gear
+                val teeth = 8
+                for (t in 0 until teeth) {
+                    val a0 = 2f * PI.toFloat() * t / teeth
+                    val pts = floatArrayOf(-0.30f, -0.17f, 0.17f, 0.30f)
+                    val rad = floatArrayOf(0.74f, 1.02f, 1.02f, 0.74f)
+                    for (q in 0 until 4) {
+                        val ang = a0 + pts[q] * (2f * PI.toFloat() / teeth) * 1.0f
+                        val px = cx + s * rad[q] * cos(ang)
+                        val py = cy + s * rad[q] * sin(ang)
+                        if (t == 0 && q == 0) p.moveTo(px, py) else p.lineTo(px, py)
+                    }
+                }
+                p.close()
+                p.addCircle(cx, cy, s * 0.30f, android.graphics.Path.Direction.CW)
+            }
+            7 -> { // circular arrow
+                val r = s * 0.9f
+                arc.set(cx - r, cy - r, cx + r, cy + r)
+                p.addArc(arc, -20f, 290f)          // clockwise, ending at the top
+                val tx = cx + s * 0.12f
+                val ty = cy - r
+                p.moveTo(tx - s * 0.42f, ty - s * 0.42f); p.lineTo(tx, ty); p.lineTo(tx - s * 0.42f, ty + s * 0.42f)
+            }
+        }
+        c.drawPath(p, pIcon)
     }
 
     // ----------------------------------------------------------------- touch
@@ -1581,7 +1664,6 @@ class StageView(ctx: Context) : View(ctx) {
     })
 
     private fun onTap(x: Float, y: Float, now: Long) {
-        if (!access) { listener?.onRequestAccess(); return }
         if (aCtl > 0.5f) {
             when {
                 rMinus.contains(x, y) -> { listener?.onOffset(-250); ctlUntil = now + 5000 }
@@ -1597,6 +1679,8 @@ class StageView(ctx: Context) : View(ctx) {
             }
             return
         }
+        if (!access) { ctlUntil = now + 8000; listener?.onRequestAccess(); return }
+        if (mode == Mode.IDLE) { ctlUntil = now + 5000; return }
         if (mode == Mode.CARD && !searching) { listener?.onRetry(); return }
         if (track != null && mode != Mode.IDLE) { ctlUntil = now + 5000; hudUntil = now + 5000 }
     }

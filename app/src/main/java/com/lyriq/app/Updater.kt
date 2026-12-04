@@ -27,7 +27,7 @@ import java.util.concurrent.Executors
 object Updater {
     const val REPO = "SurajBhari/lyriq"
     private const val API = "https://api.github.com/repos/$REPO/releases/latest"
-    private const val AUTO_EVERY_MS = 6 * 3600_000L
+    private const val AUTO_EVERY_MS = 30 * 60_000L
 
     class Release(val version: String, val apkUrl: String, val size: Long, val page: String)
 
@@ -66,10 +66,19 @@ object Updater {
         else Release(tag.trimStart('v', 'V'), url, size, o.optString("html_url"))
     } catch (e: Exception) { null }
 
+    /** Background check with no UI: calls [cb] on the main thread with the newer release, or null. */
+    fun peek(ctx: Context, cb: (Release?) -> Unit) {
+        val cur = currentVersion(ctx)
+        io.execute {
+            val r = fetchLatest()
+            main.post { cb(r?.takeIf { newer(it.version, cur) }) }
+        }
+    }
+
     fun fetchLatest(): Release? = Http.get(API, mapOf("Accept" to "application/vnd.github+json"))?.let { parse(it) }
 
     /**
-     * Automatic check (on app open): at most every 6 hours, silent when up to date or offline,
+     * Automatic check (on app open): at most every 30 minutes, silent when up to date or offline,
      * and quiet about a version the user chose to skip. [manual] = from the settings button.
      */
     fun check(act: Activity, manual: Boolean = false) {

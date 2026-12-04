@@ -99,6 +99,22 @@ class FeaturesShotTest {
         }
     }
 
+    @Test fun idleIcons() {
+        for ((w, h, name) in listOf(Triple(2400, 1080, "idle_land"), Triple(1080, 2400, "idle_port"))) {
+            val v = StageView(app)
+            v.applyConfig(Cfg(prefs))
+            v.setAccess(true)
+            v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            v.layout(0, 0, w, h)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            repeat(30) { ShadowSystemClock.advanceBy(Duration.ofMillis(16)); v.draw(c) }
+            StageView::class.java.getDeclaredField("ctlUntil").apply { isAccessible = true }.setLong(v, SystemClock.uptimeMillis() + 60_000)
+            repeat(40) { ShadowSystemClock.advanceBy(Duration.ofMillis(16)); v.draw(c) }
+            save(bmp, name)
+        }
+    }
+
     @Test fun shareCard() {
         val cfg = Cfg(prefs)
         save(ShareCard.render(app, cfg, "I said, ooh, I'm blinded by the lights", Track("Blinding Lights", "The Weeknd", "", 0), Color.rgb(255, 120, 140)), "card_inter")

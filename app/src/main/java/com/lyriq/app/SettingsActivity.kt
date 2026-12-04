@@ -98,7 +98,8 @@ class SettingsActivity : Activity() {
                 setOnClickListener { finish() }
             }
             addView(back)
-            addView(label("Settings", 28f, cText, tfBold, -0.02f))
+            addView(label("Settings", 28f, cText, tfBold, -0.02f), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(updatePill())
         }
 
         val list = LinearLayout(this).apply {
@@ -286,7 +287,7 @@ class SettingsActivity : Activity() {
         }
 
         section(l, "Updates")
-        toggle(l, "Check for updates automatically", "looks for a new release when you open Lyriq (at most every 6 hours)",
+        toggle(l, "Check for updates automatically", "looks for a new release when you open Lyriq (at most every 30 minutes)",
             bool(K.UPDATE_AUTO, true)) { put(K.UPDATE_AUTO, it); true }
         button(l, "Check for updates now", "you're on ${Updater.currentVersion(this)}  ·  releases come from github.com/${Updater.REPO}") {
             Updater.check(this, manual = true)
@@ -303,9 +304,26 @@ class SettingsActivity : Activity() {
             recreate()
         }
         val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
-        l.addView(label("Lyriq $ver  ·  hold anywhere on the lyrics screen to come back here", 12f, 0xFF4A4A4A.toInt(), tfReg).apply {
+        l.addView(label("Lyriq $ver  ·  tap the lyrics screen, then the gear icon, to come back here", 12f, 0xFF4A4A4A.toInt(), tfReg).apply {
             setPadding(0, dp(22f).toInt(), 0, 0)
         })
+    }
+
+    /** Top-right pill: shows the version, turns into "Update to x.y" when GitHub has a newer one. Tap = check now. */
+    private fun updatePill(): TextView {
+        val cur = Updater.currentVersion(this)
+        val pill = label("v$cur  \u00B7  check for updates", 12.5f, cVal, tfMed).apply {
+            setPadding(dp(14f).toInt(), dp(8f).toInt(), dp(14f).toInt(), dp(8f).toInt())
+            background = GradientDrawable().apply { cornerRadius = dp(100f); setStroke(dp(1f).toInt(), 0xFF3A3A3A.toInt()) }
+            setOnClickListener { Updater.check(this@SettingsActivity, manual = true) }
+        }
+        Updater.peek(this) { r ->
+            if (isFinishing || isDestroyed || r == null) return@peek
+            pill.text = "Update to ${r.version}"
+            pill.setTextColor(Color.BLACK)
+            pill.background = GradientDrawable().apply { cornerRadius = dp(100f); setColor(Color.WHITE) }
+        }
+        return pill
     }
 
     // ---------------------------------------------------------------- prefs

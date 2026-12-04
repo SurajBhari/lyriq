@@ -32,7 +32,7 @@ bedside table in landscape while music plays through a Bluetooth speaker.
   below. It resizes from 4×1 (just the line) to large (previous, current and next lines),
   and shows a thin clock when nothing is playing. It only updates while the screen is on
   and music is playing. Background opacity, word highlighting and the title line are adjustable.
-- **Self-updating**: when you open the app it checks GitHub Releases (at most every 6 hours). If
+- **Self-updating**: when you open the app it checks GitHub Releases (at most every 30 minutes). If
   there's a newer version, it offers to download it and hands it to Android's installer. Android
   only accepts an update signed with the same key, so a tampered download can't replace the app.
 - **Playback controls**: swipe left/right to skip songs, or tap for previous / play-pause / next.
@@ -65,7 +65,8 @@ bedside table in landscape while music plays through a Bluetooth speaker.
 ## Using it
 | Gesture | Does |
 |---|---|
-| Tap | Shows controls: ⏮ ⏯ ⏭, sync `−`/`+` (0.25 s steps) for this speaker, **share**, **history**, **settings**, **search again** |
+| Tap | Shows controls: ⏮ ⏯ ⏭, sync `−`/`+` (0.25 s steps) for this speaker, and icons for share, history, settings and search again |
+| Tap the clock | Shows history and settings icons (works with nothing playing) |
 | Swipe left / right | Next / previous song |
 | Double-tap | Switches kinetic ↔ classic style |
 | Long-press | Opens settings |
@@ -87,7 +88,7 @@ A live preview loops a demo song through the real renderer, so changes show inst
 - **History**: keep a listening history on or off, open it
 - **Widget**: word highlighting, title line, background opacity, add-to-home-screen button
 - **Sources**: toggle each source, clear saved lyrics, reset to defaults
-- **Updates**: automatic checks on or off, plus a "check now" button
+- **Updates**: a check-for-updates button at the top of settings (it turns into "Update to x.y" when one is out), plus automatic checks on or off
 
 ## Lyrics sources
 | Source | Sync |
