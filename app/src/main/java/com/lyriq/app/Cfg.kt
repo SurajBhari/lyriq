@@ -19,6 +19,9 @@ class Cfg(p: SharedPreferences) {
     // look
     val textSize = p.getInt(K.TEXT_SIZE, 100)    // 70..140 %
     val weight = p.getInt(K.WEIGHT, 780)         // 400..900 main-word weight
+    val font: String = p.getString(K.FONT, null) ?: "inter"        // lyrics typeface id (Fonts.ALL)
+    val heroFont: String = p.getString(K.HERO_FONT, null) ?: ""    // big-word typeface id, "" = same
+    val tracking = p.getInt(K.TRACKING, 0)       // -5..10  hundredths of an em added to letter spacing
     val tint = p.getInt(K.TINT, 30)              // 0..100 % album colour mixed into the hero word
     val dim = p.getInt(K.DIM, 50)                // 0..90 % how much sung words fade back
     val bright = p.getInt(K.BRIGHT, 100)         // 30..100 % overall brightness
@@ -55,6 +58,9 @@ object K {
     const val DRIFT = "drift"
     const val TEXT_SIZE = "text_size"
     const val WEIGHT = "weight"
+    const val FONT = "font"
+    const val HERO_FONT = "hero_font"
+    const val TRACKING = "tracking"
     const val TINT = "tint"
     const val DIM = "dim"
     const val BRIGHT = "bright"
@@ -84,7 +90,7 @@ object K {
 
     /** Keys that "reset to defaults" wipes (tokens and caches are left alone). */
     val ALL = listOf(
-        REEL, BOUNCE, SPEED, MOTION, EXIT, BREATHE, DRIFT, TEXT_SIZE, WEIGHT, TINT, DIM, BRIGHT, GLOW, WAVE,
+        REEL, BOUNCE, SPEED, MOTION, EXIT, BREATHE, DRIFT, TEXT_SIZE, WEIGHT, FONT, HERO_FONT, TRACKING, TINT, DIM, BRIGHT, GLOW, WAVE,
         CAPS, NEXT, INTRO, LEAD, OFFSET, ORIENT, KEEP_ON, CLOCK, DATE, SRC_MXM, SRC_LRCLIB, SRC_NETEASE,
         W_WORDS, W_BG, W_TITLE, UPDATE_AUTO, UPDATE_SKIP
     ) + (0 until 6).map { scene(it) }

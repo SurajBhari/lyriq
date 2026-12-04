@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -80,7 +81,9 @@ class StageView(ctx: Context) : View(ctx) {
         Typeface.create(Typeface.SANS_SERIF, if (w >= 600) Typeface.BOLD else Typeface.NORMAL)
     }
 
-    private var tfBold = font(cfg.weight)
+    private var lf = Fonts.of(cfg.font)
+    private var hf = Fonts.of(cfg.heroFont.ifEmpty { cfg.font })
+    private var tfBold = Fonts.face(ctx, lf, cfg.weight)
     private val tfSemi = font(600)
     private val tfMed = font(480)
     private val tfThin = font(140)
@@ -192,15 +195,19 @@ class StageView(ctx: Context) : View(ctx) {
     }
 
     fun applyConfig(c: Cfg) {
-        val reweigh = c.weight != cfg.weight
+        val reweigh = c.weight != cfg.weight || c.font != cfg.font || c.heroFont != cfg.heroFont
         cfg = c
         reel = c.reel
         offsetMs = c.offset
         leadMs = c.lead.toLong()
         if (reweigh) {
-            tfBold = font(c.weight)
-            tfBlack = font(min(900, c.weight + 150))
+            lf = Fonts.of(c.font)
+            hf = Fonts.of(c.heroFont.ifEmpty { c.font })
+            tfBold = Fonts.face(context, lf, c.weight)
+            tfBlack = Fonts.face(context, hf, min(900, c.weight + 150))
+            tfLight = Fonts.face(context, lf, 300)
             pLyric.typeface = tfBold
+            pNext.typeface = Fonts.face(context, lf, 480)
         }
         heroTint = blend(Color.WHITE, accent, c.tint / 100f)
         comps.clear()
@@ -240,7 +247,7 @@ class StageView(ctx: Context) : View(ctx) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         land = w > h * 1.1f
-        ts = (if (land) min(h * 0.088f, w * 0.042f) else min(w * 0.080f, h * 0.048f)) * cfg.textSize / 100f
+        ts = (if (land) min(h * 0.088f, w * 0.042f) else min(w * 0.080f, h * 0.048f)) * cfg.textSize / 100f * Fonts.of(cfg.font).scale
         padL = (if (land) w * 0.085f else w * 0.08f) + inL
         padR = (if (land) w * 0.12f else w * 0.08f) + inR
         maxW = w - padL - padR
@@ -481,10 +488,11 @@ class StageView(ctx: Context) : View(ctx) {
 
     private val reelActive get() = reel && lyrics != null && lyrics!!.sync != Sync.PLAIN
 
-    private val tfLight = font(300)
-    private var tfBlack = font(min(900, cfg.weight + 150))
+    private var tfLight = Fonts.face(ctx, lf, 300)
+    private var tfBlack = Fonts.face(ctx, hf, min(900, cfg.weight + 150))
     private val pReel = paint(tfBold)
-    private val pNext = paint(tfMed)
+    private val pNext = paint(Fonts.face(ctx, lf, 480))
+    private val rb = Rect()
     private var heroTint = Color.WHITE
 
     private class RU(var text: String, val start: Long, val end: Long, val seed: Int) {
@@ -540,16 +548,25 @@ class StageView(ctx: Context) : View(ctx) {
 
     /** Tracking breaks shaping in complex scripts (Devanagari etc.), so only Latin gets it. */
     private fun style(kind: Int, size: Float, latin: Boolean = true) {
+        val tr = cfg.tracking / 100f
         when (kind) {
             FUNC -> {
                 pReel.typeface = tfLight
-                pReel.textSize = size * (if (latin) 0.5f else 0.62f)
-                pReel.letterSpacing = if (!latin) 0f else if (cfg.caps) 0.14f else 0.03f
+                pReel.textSize = size * (if (latin) 0.5f else 0.62f) * lf.scale
+                pReel.letterSpacing = if (!latin) 0f else (if (capsOn) 0.14f else 0.03f) + lf.track + tr
             }
-            HERO -> { pReel.typeface = tfBlack; pReel.textSize = size; pReel.letterSpacing = if (latin) -0.025f else 0f }
-            else -> { pReel.typeface = tfBold; pReel.textSize = size; pReel.letterSpacing = if (latin) -0.015f else 0f }
+            HERO -> {
+                pReel.typeface = tfBlack; pReel.textSize = size * hf.scale
+                pReel.letterSpacing = if (latin) -0.025f + hf.track + tr else 0f
+            }
+            else -> {
+                pReel.typeface = tfBold; pReel.textSize = size * lf.scale
+                pReel.letterSpacing = if (latin) -0.015f + lf.track + tr else 0f
+            }
         }
     }
+
+    private val capsOn get() = cfg.caps && lf.caps
 
     private fun measure(u: RU, size: Float): Float {
         style(u.kind, size, u.latin)
@@ -612,7 +629,7 @@ class StageView(ctx: Context) : View(ctx) {
             }
             if (best >= 0) us[best].kind = HERO
         }
-        if (cfg.caps) for (u in us) if (u.kind == FUNC && u.latin) u.text = u.text.uppercase(Locale.getDefault())
+        if (capsOn) for (u in us) if (u.kind == FUNC && u.latin) u.text = u.text.uppercase(Locale.getDefault())
 
         val w = width.toFloat()
         val h = height.toFloat()
@@ -703,20 +720,18 @@ class StageView(ctx: Context) : View(ctx) {
     }
 
     /** Real ascender/descender extents so stacked rows sit tight but never collide. */
+    /** Measures the row's real ink extents in the chosen font, so any typeface stacks tight without collisions. */
     private fun metrics(r: Row) {
-        val s = r.size
-        val indic = r.units.any { u -> u.text.any { it in 'ऀ'..'෿' } }
-        if (indic) {
-            val f = if (r.funcOnly) 0.62f else 1f
-            r.asc = s * f * 0.95f; r.desc = s * f * 0.45f
-            return
+        var asc = 0f
+        var desc = 0f
+        for (u in r.units) {
+            style(u.kind, r.size, u.latin)
+            pReel.getTextBounds(u.text, 0, u.text.length, rb)
+            asc = max(asc, -rb.top.toFloat())
+            desc = max(desc, rb.bottom.toFloat())
         }
-        if (r.funcOnly) { r.asc = s * 0.5f * 0.75f; r.desc = s * 0.5f * 0.08f; return }
-        val content = r.units.filter { it.kind != FUNC }.joinToString("") { it.text }
-        val up = content.any { it.isUpperCase() || it.isDigit() || it in "bdfhklt'\"!?" }
-        val dn = content.any { it in "gjpqy,;" }
-        r.asc = s * (if (up) 0.78f else 0.58f)
-        r.desc = s * (if (dn) 0.26f else 0.05f)
+        r.asc = max(asc, r.size * 0.3f)
+        r.desc = max(desc, r.size * 0.04f)
     }
 
     private fun layoutStack(rows: List<Row>, x0: Float, x1: Float, cy: Float, maxH: Float, align: Int, d: Float) {

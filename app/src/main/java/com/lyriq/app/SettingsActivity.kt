@@ -18,6 +18,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -181,9 +182,17 @@ class SettingsActivity : Activity() {
         toggle(l, "Camera push-in", "slow zoom while a phrase is on screen", bool(K.DRIFT, true)) { put(K.DRIFT, it); true }
 
         section(l, "Text")
+        fontPicker(l, "Lyrics font", "swipe for more", false, { prefs.getString(K.FONT, null) ?: "inter" }) {
+            prefs.edit().putString(K.FONT, it).apply()
+        }
+        fontPicker(l, "Big-word font", "mix a second font for the highlighted word", true,
+            { prefs.getString(K.HERO_FONT, null) ?: "" }) { prefs.edit().putString(K.HERO_FONT, it).apply() }
         slider(l, "Text size", null, 70, 140, 5, int(K.TEXT_SIZE, 100), { put(K.TEXT_SIZE, it) }) { "$it%" }
         slider(l, "Weight", "thickness of the main words", 400, 900, 20, int(K.WEIGHT, 780),
             { put(K.WEIGHT, it) }) { weightName(it) }
+        slider(l, "Letter spacing", null, -5, 10, 1, int(K.TRACKING, 0), { put(K.TRACKING, it) }) {
+            when { it == 0 -> "normal"; it > 0 -> "+$it"; else -> "$it" }
+        }
         slider(l, "Album colour", "how much the cover's colour tints the big word", 0, 100, 5, int(K.TINT, 30),
             { put(K.TINT, it) }) { if (it == 0) "white" else "$it%" }
         slider(l, "Fade sung words", "how far earlier words step back", 0, 90, 5, int(K.DIM, 50),
@@ -350,6 +359,46 @@ class SettingsActivity : Activity() {
             setOnClickListener { sw.toggle() }
         }
         l.addView(row)
+    }
+
+    /** Swipeable row of cards, each showing "Aa" in its own font. [same] adds a "Same as lyrics" card (id ""). */
+    private fun fontPicker(l: LinearLayout, name: String, sub: String?, same: Boolean, get: () -> String, set: (String) -> Unit) {
+        l.addView(titleBlock(name, sub).apply { setPadding(0, dp(16f).toInt(), 0, dp(10f).toInt()) })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val cards = ArrayList<Pair<String, LinearLayout>>()
+        fun paint(sel: String) {
+            for ((id, card) in cards) {
+                val on = id == sel
+                card.background = GradientDrawable().apply {
+                    cornerRadius = dp(16f)
+                    setColor(if (on) 0xFF1A1A1A.toInt() else Color.BLACK)
+                    setStroke(dp(if (on) 2f else 1f).toInt(), if (on) Color.WHITE else 0xFF2E2E2E.toInt())
+                }
+            }
+        }
+        val opts = (if (same) listOf<FontDef?>(null) else emptyList()) + Fonts.ALL
+        for (def in opts) {
+            val id = def?.id ?: ""
+            val face = Fonts.face(this, def ?: Fonts.of(prefs.getString(K.FONT, null)), 760)
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(10f).toInt(), dp(12f).toInt(), dp(10f).toInt(), dp(12f).toInt())
+                addView(label(if (def == null) "=" else "Aa", 30f, cText, face).apply { gravity = Gravity.CENTER })
+                addView(label(def?.name ?: "Same", 12f, cText, tfMed).apply {
+                    gravity = Gravity.CENTER; setPadding(0, dp(8f).toInt(), 0, 0); maxLines = 1
+                })
+                addView(label(def?.vibe ?: "as lyrics", 10.5f, cSub, tfReg).apply { gravity = Gravity.CENTER; maxLines = 1 })
+                setOnClickListener { set(id); paint(id); changed() }
+            }
+            cards += id to card
+            row.addView(card, LinearLayout.LayoutParams(dp(104f).toInt(), WRAP_CONTENT).apply { rightMargin = dp(8f).toInt() })
+        }
+        paint(get())
+        l.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        })
     }
 
     private fun choice(l: LinearLayout, name: String, sub: String?, opts: List<String>, get: () -> Int, set: (Int) -> Unit) {

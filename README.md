@@ -57,6 +57,9 @@ bedside table in landscape while music plays through a Bluetooth speaker.
 A live preview loops a demo song through the real renderer, so changes show instantly.
 - **Motion**: bounce (calm by default), speed, motion amount, exit time, breathing, camera push-in
 - **Scenes**: turn each of Slam, Tilt, Flash, Cascade, Vertical and Spin zoom on or off
+- **Fonts**: 12 lyrics typefaces (Inter Tight, Bricolage, Syne, Unbounded, Oswald, Space
+  Grotesk, Outfit, Fraunces, Playfair, Playfair Italic, Caveat, and Baloo 2 with Devanagari),
+  an optional second font for the big word, and letter spacing
 - **Text**: size, weight, album-colour tint, fade for sung words, brightness, glow, letter
   wave, caps for small words, next-line preview, title intro
 - **Timing**: animation lead, sync offset
@@ -97,10 +100,21 @@ push to `main` bumps `versionName` in `app/build.gradle.kts`, the workflow creat
 Releases are published only when these repo secrets are set (so the APK installs over
 existing ones): `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
 
-**Tests.** `ScreenshotTest`, `VideoTest`, `SettingsShotTest` and `WidgetShotTest` render the UI offline with
+**Tests.** `ScreenshotTest`, `VideoTest`, `SettingsShotTest`, `WidgetShotTest` and `FontsShotTest` render the UI offline with
 Robolectric into `shots/`. `LiveSourcesTest` hits the real lyrics APIs, and `UpdaterTest` checks the
 latest GitHub release and downloads its APK.
 
 ## Credits
-Typeface: [Inter Tight](https://github.com/rsms/inter) (SIL Open Font License, see
-`app/src/main/assets/fonts/OFL.txt`).
+Typefaces, all under the SIL Open Font License (texts in `app/src/main/assets/fonts/OFL_*.txt`):
+[Inter Tight](https://github.com/rsms/inter),
+[Bricolage Grotesque](https://github.com/ateliertriay/bricolage),
+[Syne](https://gitlab.com/bonjour-monde/fonderie/syne-typeface),
+[Unbounded](https://github.com/googlefonts/unbounded),
+[Oswald](https://github.com/googlefonts/OswaldFont),
+[Space Grotesk](https://github.com/floriankarsten/space-grotesk),
+[Outfit](https://github.com/Outfitio/Outfit-Fonts),
+[Fraunces](https://github.com/undercasetype/Fraunces),
+[Playfair Display](https://github.com/clauseggers/Playfair),
+[Caveat](https://github.com/googlefonts/caveat),
+[Baloo 2](https://github.com/EkType/Baloo2).
+They're subset to Latin (Baloo 2 also keeps Devanagari), with every axis except weight pinned.
