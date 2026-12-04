@@ -87,9 +87,11 @@ Both files are git-ignored. Without them, release builds are signed with the deb
 Keep your keystore safe: Android only installs an update over an existing install if
 it's signed with the same key.
 
-**CI.** `.github/workflows/build.yml` builds the APK on every push. Pushing a `v*` tag
-publishes a GitHub Release with the APK attached. To sign CI builds with your key, add
-these repo secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
+**CI and releases.** `.github/workflows/build.yml` builds the APK on every push. When a
+push to `main` bumps `versionName` in `app/build.gradle.kts`, the workflow creates the
+`vX.Y` tag and a GitHub Release with the signed APK attached, so there's no manual tagging.
+Releases are published only when these repo secrets are set (so the APK installs over
+existing ones): `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
 
 **Tests.** `ScreenshotTest`, `VideoTest`, `SettingsShotTest` and `WidgetShotTest` render the UI offline with
 Robolectric into `shots/`. `LiveSourcesTest` hits the real lyrics APIs.

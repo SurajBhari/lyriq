@@ -1,9 +1,12 @@
 name: Build APK
 
+# Every push builds the APK. When a push to main carries a versionName that has no
+# release yet (e.g. 1.6 -> 1.7 in app/build.gradle.kts), this workflow creates the
+# vX.Y tag and a GitHub Release with the signed APK attached. No manual tagging.
+
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -23,17 +26,28 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # Optional: sign with your own key so CI builds install over the top of existing ones.
-      # Add repo secrets KEYSTORE_BASE64 (base64 of lyriq.keystore), KEYSTORE_PASSWORD,
-      # KEY_ALIAS and KEY_PASSWORD. Without them the APK is signed with a throwaway debug key.
+      - name: Read version
+        id: ver
+        run: |
+          v=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -1)
+          echo "Version: $v"
+          echo "name=$v" >> "$GITHUB_OUTPUT"
+
+      # Signs with your key (repo secrets) so the APK installs over existing installs.
+      # Without the secrets the APK gets a throwaway debug key and no release is published.
       - name: Set up signing
+        id: sign
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        if: env.KEYSTORE_BASE64 != ''
         run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "No signing secrets: building with the debug key"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "$KEYSTORE_BASE64" | base64 -d > lyriq.keystore
           {
             echo "storeFile=lyriq.keystore"
@@ -41,21 +55,38 @@ jobs:
             echo "keyAlias=$KEY_ALIAS"
             echo "keyPassword=$KEY_PASSWORD"
           } > keystore.properties
+          echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Build release APK
         run: ./gradlew --no-daemon assembleRelease
 
       - name: Name the APK
-        run: cp app/build/outputs/apk/release/app-release.apk "Lyriq-${GITHUB_REF_NAME//\//-}.apk"
+        run: cp app/build/outputs/apk/release/app-release.apk "Lyriq-${{ steps.ver.outputs.name }}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Lyriq-apk
+          name: Lyriq-${{ steps.ver.outputs.name }}
           path: Lyriq-*.apk
 
+      - name: Is this a new version?
+        id: new
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.sign.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.ver.outputs.name }}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v${{ steps.ver.outputs.name }} is already released"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.new.outputs.release == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.name }}
+          target_commitish: ${{ github.sha }}
+          name: Lyriq ${{ steps.ver.outputs.name }}
           files: Lyriq-*.apk
           generate_release_notes: true
