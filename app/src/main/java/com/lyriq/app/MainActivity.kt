@@ -1,30 +1,22 @@
 package com.lyriq.app
 
 import android.app.Activity
-import android.content.ComponentName
-import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
-import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 
-class MainActivity : Activity(), StageView.Listener {
+class MainActivity : Activity() {
     private lateinit var stage: StageView
-    private lateinit var np: NowPlaying
-    private lateinit var repo: LyricsRepo
+    private lateinit var ctl: StageController
+    private lateinit var tv: TvMirror
     private lateinit var prefs: SharedPreferences
-
-    private var curKey: String? = null
-    private var curArt: Bitmap? = null
-    private var lastPos = 0L
-    private var lastPosKey: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,31 +33,17 @@ class MainActivity : Activity(), StageView.Listener {
         }
 
         stage = StageView(this)
-        stage.listener = this
-        // Lyrics run slightly ahead of the audio (the "animation lead", 500 ms by default) so
-        // each word's animation has finished by the moment it is actually sung. The user's
-        // +/- sync offset is added on top.
-        stage.timeProvider = { smoothPos() + stage.offsetMs + stage.leadMs }
         setContentView(stage)
-
-        np = NowPlaying(this) { sync() }
-        repo = LyricsRepo(this)
+        // Lyrics run slightly ahead of the audio (the "animation lead", 500 ms by default) so
+        // each word's animation has finished by the moment it is actually sung. The speaker's
+        // sync offset is added on top. All of that lives in the controller.
+        ctl = StageController(this, stage)
+        tv = TvMirror(this, ctl)
     }
 
     override fun onResume() {
         super.onResume()
-        applySettings()
-        immersive()
-        Updater.resume(this)
-        Updater.check(this)
-        val ok = np.start()
-        stage.setAccess(ok)
-        if (ok) sync()
-    }
-
-    private fun applySettings() {
         val c = Cfg(prefs)
-        stage.applyConfig(c)
         requestedOrientation = when (c.orient) {
             1 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             2 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
@@ -73,16 +51,21 @@ class MainActivity : Activity(), StageView.Listener {
         }
         if (c.keepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-    }
-
-    override fun onOpenSettings() {
-        startActivity(Intent(this, SettingsActivity::class.java))
+        immersive()
+        Updater.resume(this)
+        Updater.check(this)
+        ctl.resume()
+        tv.start()
     }
 
     override fun onPause() {
         super.onPause()
-        np.stop()
+        tv.stop()
+        ctl.pause()
     }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
+        (event.repeatCount == 0 && ctl.onKey(keyCode)) || super.onKeyDown(keyCode, event)
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -105,68 +88,5 @@ class MainActivity : Activity(), StageView.Listener {
                 or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                 or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
         }
-    }
-
-    /** Playback position with tiny backwards jitters removed (seeks still pass through). */
-    private fun smoothPos(): Long {
-        val p = np.position()
-        val k = curKey
-        if (k != lastPosKey) { lastPosKey = k; lastPos = p; return p }
-        if (p < lastPos && lastPos - p < 350) return lastPos
-        lastPos = p
-        return p
-    }
-
-    private fun sync() {
-        stage.setAccess(true)
-        val t = np.track()
-        if (t == null) {
-            if (curKey != null) { curKey = null; repo.cancel() }
-            stage.setTrack(null)
-            stage.setPlaying(false)
-            return
-        }
-        if (t.key != curKey) {
-            curKey = t.key
-            curArt = np.art()
-            stage.setTrack(t)
-            stage.setArt(curArt)
-            fetch(t, false)
-        } else {
-            stage.setTrack(t) // picks up late duration updates
-            if (curArt == null) np.art()?.let { curArt = it; stage.setArt(it) }
-        }
-        stage.setPlaying(np.isPlaying())
-    }
-
-    private fun fetch(t: Track, force: Boolean) {
-        repo.fetch(t, force) { l, searching -> if (t.key == curKey) stage.setLyrics(l, searching) }
-    }
-
-    override fun onRequestAccess() {
-        val i = if (Build.VERSION.SDK_INT >= 30) {
-            Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
-                Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
-                ComponentName(this, MediaListener::class.java).flattenToString()
-            )
-        } else Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-        try { startActivity(i) } catch (e: Exception) {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        }
-    }
-
-    override fun onOffset(deltaMs: Long) {
-        stage.offsetMs = (stage.offsetMs + deltaMs).coerceIn(-5000, 5000)
-        prefs.edit().putLong(K.OFFSET, stage.offsetMs).apply()
-    }
-
-    override fun onStyleChanged(reel: Boolean) {
-        prefs.edit().putBoolean(K.REEL, reel).apply()
-    }
-
-    override fun onRetry() {
-        val t = np.track() ?: return
-        curKey = t.key
-        fetch(t, true)
     }
 }

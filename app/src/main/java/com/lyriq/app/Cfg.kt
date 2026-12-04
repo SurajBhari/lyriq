@@ -6,7 +6,7 @@ import android.content.SharedPreferences
 class Cfg(p: SharedPreferences) {
     // style
     val reel = p.getBoolean(K.REEL, true)
-    val scenes: IntArray = (0 until 6).filter { p.getBoolean(K.scene(it), true) }.toIntArray()
+    val scenes: IntArray = (0 until K.SCENE_COUNT).filter { p.getBoolean(K.scene(it), true) }.toIntArray()
 
     // motion
     val bounce = p.getInt(K.BOUNCE, 25)          // 0..100   how much words overshoot and wobble
@@ -30,16 +30,22 @@ class Cfg(p: SharedPreferences) {
     val caps = p.getBoolean(K.CAPS, true)
     val nextLine = p.getBoolean(K.NEXT, true)
     val intro = p.getBoolean(K.INTRO, true)
+    val backdrop = p.getInt(K.BACKDROP, 14)       // 0..40 % album-colour glow behind the lyrics
+    val hinglish = p.getBoolean(K.HINGLISH, false) // Hindi lyrics in Roman letters
 
     // timing
     val lead = p.getInt(K.LEAD, 500)             // 0..1000 ms lyrics run ahead of audio
-    val offset = p.getLong(K.OFFSET, 0)          // -5000..5000 ms sync nudge
+    val offset = p.getLong(K.OFFSET, 0)          // -5000..5000 ms sync nudge (default for every speaker)
+    val perDevice = p.getBoolean(K.PER_DEVICE, true) // remember a separate offset per speaker
 
     // screen
     val orient = p.getInt(K.ORIENT, 0)           // 0 auto, 1 landscape, 2 portrait
     val keepOn = p.getBoolean(K.KEEP_ON, true)
     val clock = p.getInt(K.CLOCK, 0)             // 0 system, 1 12-hour, 2 24-hour
     val date = p.getBoolean(K.DATE, true)
+    val swipe = p.getBoolean(K.SWIPE, true)      // swipe sideways to skip songs
+    val tv = p.getBoolean(K.TV, true)            // mirror lyrics to a connected TV / second screen
+    val history = p.getBoolean(K.HISTORY, true)  // keep a listening history
 
     // sources
     val srcMxm = p.getBoolean(K.SRC_MXM, true)
@@ -86,12 +92,19 @@ object K {
     const val UPDATE_LAST = "update_last_check"
     const val UPDATE_SKIP = "update_skip"
     const val UPDATE_PENDING = "update_pending"
+    const val BACKDROP = "backdrop"
+    const val HINGLISH = "hinglish"
+    const val PER_DEVICE = "per_device_sync"
+    const val SWIPE = "swipe"
+    const val TV = "tv_mirror"
+    const val HISTORY = "history_on"
+    const val SCENE_COUNT = 9
     fun scene(i: Int) = "scene_$i"
 
     /** Keys that "reset to defaults" wipes (tokens and caches are left alone). */
     val ALL = listOf(
         REEL, BOUNCE, SPEED, MOTION, EXIT, BREATHE, DRIFT, TEXT_SIZE, WEIGHT, FONT, HERO_FONT, TRACKING, TINT, DIM, BRIGHT, GLOW, WAVE,
         CAPS, NEXT, INTRO, LEAD, OFFSET, ORIENT, KEEP_ON, CLOCK, DATE, SRC_MXM, SRC_LRCLIB, SRC_NETEASE,
-        W_WORDS, W_BG, W_TITLE, UPDATE_AUTO, UPDATE_SKIP
-    ) + (0 until 6).map { scene(it) }
+        W_WORDS, W_BG, W_TITLE, UPDATE_AUTO, UPDATE_SKIP, BACKDROP, HINGLISH, PER_DEVICE, SWIPE, TV, HISTORY
+    ) + (0 until SCENE_COUNT).map { scene(it) }
 }

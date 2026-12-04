@@ -160,10 +160,13 @@ class SettingsActivity : Activity() {
             Triple(4, "Cascade", "words drop from above and land"),
             Triple(3, "Vertical", "hero word stands sideways (landscape)"),
             Triple(5, "Spin zoom", "words fly in from far away"),
+            Triple(6, "Typewriter", "letters typed out behind a cursor"),
+            Triple(7, "Split-flap", "letters flip into place like a station board"),
+            Triple(8, "Orbit", "words spiral in and out"),
         )
         for ((id, name, sub) in scenes) {
             toggle(l, name, sub, { prefs.getBoolean(K.scene(id), true) }) { on ->
-                if (!on && (0 until 6).count { prefs.getBoolean(K.scene(it), true) } <= 1) {
+                if (!on && (0 until K.SCENE_COUNT).count { prefs.getBoolean(K.scene(it), true) } <= 1) {
                     Toast.makeText(this, "Keep at least one scene on", Toast.LENGTH_SHORT).show()
                     false
                 } else { put(K.scene(id), on); true }
@@ -198,6 +201,11 @@ class SettingsActivity : Activity() {
         slider(l, "Fade sung words", "how far earlier words step back", 0, 90, 5, int(K.DIM, 50),
             { put(K.DIM, it) }) { if (it == 0) "off" else "$it%" }
         slider(l, "Brightness", null, 30, 100, 5, int(K.BRIGHT, 100), { put(K.BRIGHT, it) }) { "$it%" }
+        slider(l, "Album glow", "a dim wash of the cover's colour behind the words", 0, 40, 2, int(K.BACKDROP, 14),
+            { put(K.BACKDROP, it) }) { if (it == 0) "pure black" else "$it%" }
+        toggle(l, "Hinglish", "show Hindi (Devanagari) lyrics in Roman letters: दिल → dil", bool(K.HINGLISH, false)) {
+            put(K.HINGLISH, it); true
+        }
         toggle(l, "Glow on held notes", null, bool(K.GLOW, true)) { put(K.GLOW, it); true }
         toggle(l, "Letter wave on held notes", null, bool(K.WAVE, true)) { put(K.WAVE, it); true }
         toggle(l, "Small words in caps", "the, and, you… as light tracked capitals", bool(K.CAPS, true)) { put(K.CAPS, it); true }
@@ -207,9 +215,24 @@ class SettingsActivity : Activity() {
         section(l, "Timing")
         slider(l, "Animation lead", "lyrics run this far ahead so each animation lands on the beat",
             0, 1000, 50, int(K.LEAD, 500), { put(K.LEAD, it) }) { "$it ms" }
-        slider(l, "Sync offset", "nudge if lyrics run early or late (Bluetooth lag)", -5000, 5000, 50,
-            { prefs.getLong(K.OFFSET, 0).toInt() }, { prefs.edit().putLong(K.OFFSET, it.toLong()).apply() }) {
+        val dev = Output.current(this)
+        val perDev = prefs.getBoolean(K.PER_DEVICE, true)
+        slider(l, if (perDev) "Sync offset  \u00B7  ${dev.name}" else "Sync offset",
+            "nudge if lyrics run early or late (Bluetooth lag)", -5000, 5000, 50,
+            { Offsets.get(prefs, dev).toInt() }, { Offsets.set(prefs, dev, it.toLong()) }) {
             String.format(Locale.US, "%+.2f s", it / 1000f)
+        }
+        toggle(l, "Separate sync per speaker", "each Bluetooth speaker or headphone remembers its own offset and switches automatically",
+            bool(K.PER_DEVICE, true)) { put(K.PER_DEVICE, it); recreate(); true }
+        if (perDev) {
+            val saved = Offsets.saved(prefs)
+            if (saved.isNotEmpty()) {
+                l.addView(label(saved.joinToString("\n") { (n, v) -> n + "   " + String.format(Locale.US, "%+.2f s", v / 1000f) },
+                    13f, cVal, tfReg).apply { setPadding(0, dp(10f).toInt(), 0, 0); setLineSpacing(dp(4f), 1f) })
+                button(l, "Forget speaker offsets", "every speaker goes back to the default offset") {
+                    Offsets.forget(prefs); changed(); recreate()
+                }
+            }
         }
 
         section(l, "Screen")
@@ -217,6 +240,26 @@ class SettingsActivity : Activity() {
         toggle(l, "Keep screen on", "while Lyriq is open", bool(K.KEEP_ON, true)) { put(K.KEEP_ON, it); true }
         choice(l, "Idle clock", null, listOf("System", "12-hour", "24-hour"), int(K.CLOCK, 0)) { put(K.CLOCK, it) }
         toggle(l, "Show date", "under the idle clock", bool(K.DATE, true)) { put(K.DATE, it); true }
+        toggle(l, "Swipe to skip", "swipe left for the next song, right for the previous one", bool(K.SWIPE, true)) { put(K.SWIPE, it); true }
+        toggle(l, "Lyrics on your TV", "mirror the lyrics to an HDMI or wireless (Miracast) screen when one is connected",
+            bool(K.TV, true)) { put(K.TV, it); true }
+
+        section(l, "Screen saver")
+        l.addView(label("When your phone is charging and idle, Lyriq can take over as the screen saver: lyrics if music is playing, " +
+            "the drifting clock if not.", 13f, cSub, tfReg).apply { setPadding(0, dp(10f).toInt(), 0, 0); setLineSpacing(dp(3f), 1f) })
+        button(l, "Set Lyriq as screen saver", "Screen saver \u2192 Current screen saver \u2192 Lyriq, then pick \u201CWhile charging\u201D") {
+            try { startActivity(android.content.Intent(android.provider.Settings.ACTION_DREAM_SETTINGS)) } catch (e: Exception) {
+                Toast.makeText(this, "This device doesn't have screen saver settings", Toast.LENGTH_LONG).show()
+            }
+        }
+
+        section(l, "Listening history")
+        toggle(l, "Keep a listening history", "songs you play, with their lyrics saved for offline reading", bool(K.HISTORY, true)) {
+            put(K.HISTORY, it); true
+        }
+        button(l, "Open history", "${History.all(this).size} songs  \u00B7  also from the lyrics screen: tap \u2192 history") {
+            startActivity(android.content.Intent(this, HistoryActivity::class.java))
+        }
 
         section(l, "Home-screen widget")
         toggle(l, "Highlight each word", "words light up as they're sung (off = whole line)", bool(K.W_WORDS, true)) { put(K.W_WORDS, it); true }
@@ -254,6 +297,7 @@ class SettingsActivity : Activity() {
             val e = prefs.edit()
             K.ALL.forEach { e.remove(it) }
             e.apply()
+            Offsets.forget(prefs)
             WidgetEngine.get(this).kick(true)
             Toast.makeText(this, "Back to defaults", Toast.LENGTH_SHORT).show()
             recreate()

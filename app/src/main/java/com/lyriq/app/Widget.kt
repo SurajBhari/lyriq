@@ -76,7 +76,12 @@ class WidgetEngine private constructor(ctx: Context) {
         main.post {
             if (ids().isEmpty()) { stop(); return@post }
             start()
-            if (force) last.clear()
+            if (force) {
+                last.clear()
+                offAt = 0L
+                val h = prefs.getBoolean(K.HINGLISH, false)
+                if (h != hing) { hing = h; lyrics = if (h) Hinglish.apply(rawLyrics) else rawLyrics }
+            }
             sync()
         }
     }
@@ -114,17 +119,35 @@ class WidgetEngine private constructor(ctx: Context) {
         } else if (t.key != curKey) {
             curKey = t.key
             lyrics = null
+            rawLyrics = null
             searching = true
             accent = Accent.of(np?.art())
             repo.fetch(t, false) { l, s ->
-                if (t.key == curKey) { lyrics = l; searching = s; render(); schedule() }
+                if (t.key == curKey) {
+                    if (l !== rawLyrics || hing != prefs.getBoolean(K.HINGLISH, false)) {
+                        rawLyrics = l
+                        hing = prefs.getBoolean(K.HINGLISH, false)
+                        lyrics = if (hing) Hinglish.apply(l) else l
+                    }
+                    searching = s; render(); schedule()
+                }
             }
         }
         render()
         schedule()
     }
 
-    private fun pos(): Long = (np?.position() ?: 0L) + prefs.getLong(K.OFFSET, 0)
+    private var rawLyrics: Lyrics? = null
+    private var hing = false
+    private var offAt = 0L
+    private var off = 0L
+
+    /** Position + the current speaker's offset (re-checked every few seconds, it's a system call). */
+    private fun pos(): Long {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - offAt > 5000) { offAt = now; off = Offsets.current(app, prefs) }
+        return (np?.position() ?: 0L) + off
+    }
 
     private fun schedule() {
         main.removeCallbacks(tick)

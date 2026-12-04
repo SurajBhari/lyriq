@@ -17,7 +17,8 @@ class LyricsRepo(ctx: Context) {
     private val prefs = app.getSharedPreferences("lyriq", Context.MODE_PRIVATE)
     private val pool = Executors.newCachedThreadPool()
     private val main = Handler(Looper.getMainLooper())
-    private val dir = File(app.cacheDir, "lyrics").apply { mkdirs() }
+    // Kept in files/ (not cache/) so listening history can show lyrics offline.
+    private val dir = dir(app)
     private var gen = 0
     private val mem = object : LinkedHashMap<String, Lyrics?>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Lyrics?>) = size > 40
@@ -31,9 +32,25 @@ class LyricsRepo(ctx: Context) {
         /** Deletes every saved lyric file; running repos drop their memory cache on next fetch. */
         fun clearCache(ctx: Context) {
             File(ctx.applicationContext.cacheDir, "lyrics").listFiles()?.forEach { it.delete() }
+            dir(ctx).listFiles()?.forEach { it.delete() }
             val p = ctx.getSharedPreferences(K.PREFS, Context.MODE_PRIVATE)
             p.edit().putInt(K.CACHE_GEN, p.getInt(K.CACHE_GEN, 0) + 1).apply()
         }
+
+        private fun dir(ctx: Context) = File(ctx.applicationContext.filesDir, "lyrics").apply { mkdirs() }
+
+        private fun name(key: String) =
+            MessageDigest.getInstance("MD5").digest(key.toByteArray()).joinToString("") { "%02x".format(it) } + ".json"
+
+        /** Saved lyrics for a track key, or null. Reads the disk, so call it off the main thread. */
+        fun saved(ctx: Context, key: String): Lyrics? = try {
+            val f = File(dir(ctx), name(key)).takeIf { it.exists() }
+                ?: File(ctx.applicationContext.cacheDir, "lyrics/" + name(key)).takeIf { it.exists() }
+            f?.let { Parse.fromJson(it.readText()) }
+        } catch (e: Exception) { null }
+
+        fun hasSaved(ctx: Context, key: String) =
+            File(dir(ctx), name(key)).exists() || File(ctx.applicationContext.cacheDir, "lyrics/" + name(key)).exists()
     }
 
     /** cb(lyricsToShow, stillSearching) — always called on the main thread. */
@@ -102,15 +119,9 @@ class LyricsRepo(ctx: Context) {
         }
     }
 
-    private fun file(key: String): File {
-        val h = MessageDigest.getInstance("MD5").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
-        return File(dir, "$h.json")
-    }
+    private fun file(key: String) = File(dir, name(key))
 
-    private fun readDisk(key: String): Lyrics? = try {
-        val f = file(key)
-        if (f.exists()) Parse.fromJson(f.readText()) else null
-    } catch (e: Exception) { null }
+    private fun readDisk(key: String): Lyrics? = saved(app, key)
 
     private fun writeDisk(key: String, l: Lyrics) {
         try { file(key).writeText(Parse.toJson(l)) } catch (_: Exception) { }

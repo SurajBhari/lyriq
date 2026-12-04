@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.RadialGradient
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
@@ -44,7 +45,11 @@ private const val SC_TILT = 2
 private const val SC_VERT = 3
 private const val SC_CASCADE = 4
 private const val SC_ZOOM = 5
-private val SCENES = intArrayOf(SC_SLAM, SC_TILT, SC_FLASH, SC_CASCADE, SC_VERT, SC_ZOOM)
+private const val SC_TYPE = 6
+private const val SC_FLAP = 7
+private const val SC_ORBIT = 8
+private val SCENES = intArrayOf(SC_SLAM, SC_TILT, SC_FLASH, SC_CASCADE, SC_TYPE, SC_VERT, SC_ZOOM, SC_FLAP, SC_ORBIT)
+private const val FLAP_POOL = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 @SuppressLint("ViewConstructor")
 class StageView(ctx: Context) : View(ctx) {
@@ -55,11 +60,18 @@ class StageView(ctx: Context) : View(ctx) {
         fun onRetry()
         fun onStyleChanged(reel: Boolean)
         fun onOpenSettings()
+        fun onOpenHistory() {}
+        fun onSkip(next: Boolean) {}
+        fun onPlayPause() {}
+        fun onShare() {}
     }
 
     var listener: Listener? = null
     var timeProvider: () -> Long = { 0L }
     var offsetMs = 0L
+
+    /** The speaker whose sync offset is in use ("" = one offset for all). */
+    var outputName = ""
 
     /** User settings. Swap in a fresh one with [applyConfig]. */
     var cfg: Cfg = Cfg(ctx.getSharedPreferences(K.PREFS, Context.MODE_PRIVATE))
@@ -132,6 +144,26 @@ class StageView(ctx: Context) : View(ctx) {
     private val rPlus = RectF()
     private val rRetry = RectF()
     private val rSettings = RectF()
+    private val rShare = RectF()
+    private val rHistory = RectF()
+    private val rPrev = RectF()
+    private val rPlay = RectF()
+    private val rNext = RectF()
+
+    // transient message at the top ("next ›", "JBL Flip 5 · sync +0.25s")
+    private var noticeText = ""
+    private var noticeAt = 0L
+
+    /** Shows a short message at the top of the screen for a couple of seconds. */
+    fun notice(text: String) {
+        noticeText = text
+        noticeAt = SystemClock.uptimeMillis()
+        invalidate()
+    }
+
+    fun toggleStyleFromKey() {
+        if (access && lyrics != null && lyrics!!.sync != Sync.PLAIN) toggleStyle()
+    }
 
     // insets + metrics
     private var inL = 0f
@@ -198,7 +230,6 @@ class StageView(ctx: Context) : View(ctx) {
         val reweigh = c.weight != cfg.weight || c.font != cfg.font || c.heroFont != cfg.heroFont
         cfg = c
         reel = c.reel
-        offsetMs = c.offset
         leadMs = c.lead.toLong()
         if (reweigh) {
             lf = Fonts.of(c.font)
@@ -336,16 +367,81 @@ class StageView(ctx: Context) : View(ctx) {
 
         c.drawColor(Color.BLACK)
         val br = cfg.bright / 100f
+        glowOn = cfg.backdrop > 0 && accent != Accent.DEFAULT
+        drawBackdrop(c, max(aLyr, aCard) * br, now)
         if (aIdle > 0.004f) drawIdle(c, aIdle * br)
         if (aCard > 0.004f) drawCard(c, aCard * br, now)
         if (aLyr > 0.004f && ll.isNotEmpty()) {
             if (reelActive) drawReel(c, aLyr * aPause * br, t, dt, now) else drawLyrics(c, aLyr * aPause * br, t, dt, now)
         }
+        if (aCtl > 0.01f && mode != Mode.IDLE) drawScrim(c)
         drawHud(c, t)
+        drawNotice(c, now)
 
-        if (mode == Mode.IDLE && aCard < 0.004f && aLyr < 0.004f && aIdle > 0.995f && aCtl < 0.004f) {
+        if (mode == Mode.IDLE && now - noticeAt > 2600 && aCard < 0.004f && aLyr < 0.004f && aIdle > 0.995f && aCtl < 0.004f) {
             postInvalidateDelayed(80)
         } else postInvalidateOnAnimation()
+    }
+
+    // -------------------------------------------------------------- backdrop
+
+    private val pGlow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var glowShader: RadialGradient? = null
+    private var glowKey = 0L
+
+    /** A dim, slowly drifting wash of the album colour behind the words (0 = pure black). */
+    private fun drawBackdrop(c: Canvas, a: Float, now: Long) {
+        // no cover art = no colour to show; stay pure black
+        if (cfg.backdrop <= 0 || a < 0.004f || accent == Accent.DEFAULT) return
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val r = max(w, h) * 0.55f
+        val key = accent.toLong() shl 32 or r.toLong()
+        if (glowShader == null || key != glowKey) {
+            glowKey = key
+            // the accent is a light pastel (good for text); a glow on black wants the saturated hue
+            val hsv = FloatArray(3)
+            Color.colorToHSV(accent, hsv)
+            hsv[1] = min(1f, hsv[1] * 1.7f + 0.15f)
+            hsv[2] = 1f
+            val col = Color.HSVToColor(hsv)
+            glowShader = RadialGradient(0f, 0f, r, intArrayOf(col, withAlpha(col, 0.35f), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP)
+        }
+        pGlow.shader = glowShader
+        val k = (cfg.backdrop / 100f).coerceAtMost(0.4f) * a
+        val sec = now / 1000.0
+        // two blobs on slow, unrelated orbits so it never looks like it repeats
+        val x1 = w * (0.30f + 0.10f * sin(sec * 2 * PI / 47.0).toFloat())
+        val y1 = h * (0.38f + 0.12f * cos(sec * 2 * PI / 61.0).toFloat())
+        val x2 = w * (0.74f + 0.08f * cos(sec * 2 * PI / 53.0).toFloat())
+        val y2 = h * (0.70f + 0.10f * sin(sec * 2 * PI / 71.0).toFloat())
+        pGlow.alpha = a255(k)
+        c.save(); c.translate(x1, y1); c.drawCircle(0f, 0f, r, pGlow); c.restore()
+        pGlow.alpha = a255(k * 0.6f)
+        c.save(); c.translate(x2, y2); c.scale(0.8f, 0.8f); c.drawCircle(0f, 0f, r, pGlow); c.restore()
+    }
+
+    private fun drawNotice(c: Canvas, now: Long) {
+        val age = now - noticeAt
+        if (noticeText.isEmpty() || age > 2600) return
+        val a = min(1f, age / 150f) * min(1f, (2600 - age) / 450f) * (cfg.bright / 100f)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        pSemi.textSize = min(w, h) * 0.034f
+        pSemi.letterSpacing = 0.06f
+        val s = TextUtils.ellipsize(noticeText, pSemi, w * 0.8f, TextUtils.TruncateAt.END).toString()
+        val tw = pSemi.measureText(s)
+        val y = inT + h * 0.085f
+        pFill.color = Color.rgb(24, 24, 24)
+        pFill.alpha = a255(0.92f * a)
+        val px = pSemi.textSize * 0.9f
+        c.drawRoundRect((w - tw) / 2f - px, y - pSemi.textSize * 1.25f, (w + tw) / 2f + px, y + pSemi.textSize * 0.6f,
+            pSemi.textSize, pSemi.textSize, pFill)
+        pSemi.color = Color.WHITE
+        pSemi.alpha = a255(0.9f * a)
+        c.drawText(s, (w - tw) / 2f, y, pSemi)
+        pSemi.letterSpacing = 0f
     }
 
     // ---------------------------------------------------------------- lyrics
@@ -639,6 +735,7 @@ class StageView(ctx: Context) : View(ctx) {
         fun ok(t: Int) = when (t) {
             SC_FLASH -> n <= 6 && avg >= 260f
             SC_VERT -> land && hero != null && hero.text.length >= 4 && n in 3..9
+            SC_FLAP -> n <= 9 && us.sumOf { it.text.length } <= 42
             else -> true
         }
         val list = SCENES.filter { it in cfg.scenes }.ifEmpty { listOf(SC_TILT) }
@@ -648,7 +745,8 @@ class StageView(ctx: Context) : View(ctx) {
             val c = list[(idx + seed + k) % list.size]
             if (ok(c)) { type = c; break }
         }
-        if (type < 0) type = list.firstOrNull { it != SC_VERT } ?: SC_TILT
+        if (type < 0) type = list.firstOrNull { it != SC_VERT && it != SC_FLAP } ?: SC_TILT
+        if (type == SC_FLAP) for (u in us) if (u.latin) u.text = u.text.uppercase(Locale.getDefault())
         tScale = cfg.textSize / 100f
 
         val cy = h * (if (land) 0.46f else 0.44f)
@@ -658,10 +756,15 @@ class StageView(ctx: Context) : View(ctx) {
             SC_FLASH -> layoutFlash(us, w, cy, d)
             SC_VERT -> layoutVert(us, w, h, d)
             else -> {
-                val bw = min((w - inL - inR) * (if (type == SC_TILT) 0.70f else if (land) 0.76f else 0.84f) * tScale, (w - inL - inR) * 0.94f)
+                val frac = when (type) {
+                    SC_TILT -> 0.70f
+                    SC_FLAP -> if (land) 0.70f else 0.80f
+                    else -> if (land) 0.76f else 0.84f
+                }
+                val bw = min((w - inL - inR) * frac * tScale, (w - inL - inR) * 0.94f)
                 val x0 = (w - bw) / 2f
                 val rows = rowsFor(us, if (land) 2 else 1, if (land) 16 else 10)
-                layoutStack(rows, x0, x0 + bw, cy, maxH, if (type == SC_TILT) 1 else 0, d)
+                layoutStack(rows, x0, x0 + bw, cy, maxH, if (type == SC_TILT || type == SC_TYPE) 1 else 0, d)
                 if (type == SC_TILT) tilt = if (idx % 2 == 0) -7f else 6f
                 if (type == SC_CASCADE) for (u in us) {
                     u.rot = (rand(u.seed, 1) - 0.5f) * 8f
@@ -919,6 +1022,21 @@ class StageView(ctx: Context) : View(ctx) {
                     sx = f; sy = f
                     rot += sg * 50f * inv
                 }
+                SC_TYPE -> { } // letters appear one by one at draw time
+                SC_FLAP -> ty = -d * 0.015f * inv
+                SC_ORBIT -> {
+                    // spirals in from outside its resting place
+                    val s2 = spring(te, 1.5f, 0.75f)
+                    val i2 = 1f - s2
+                    val ang = sg * i2 * 2.4f
+                    val vx = u.rx * d * 0.6f * i2
+                    val vy = (u.ry + 0.35f * sg) * d * 0.6f * i2
+                    tx += vx * cos(ang) - vy * sin(ang)
+                    ty += vx * sin(ang) + vy * cos(ang)
+                    val f = 0.35f + 0.65f * s2
+                    sx = f; sy = f
+                    rot += sg * 70f * i2
+                }
             }
 
             // exit
@@ -940,6 +1058,18 @@ class StageView(ctx: Context) : View(ctx) {
                     }
                     SC_CASCADE -> { ty += d * 1.1f * xe; rot += sg * 70f * xe; a *= 1f - exit * xe }
                     SC_ZOOM -> { sx *= 1f + 2.2f * xe; sy *= 1f + 2.2f * xe; a *= 1f - xe }
+                    SC_TYPE -> { a *= 1f - xe * 0.6f } // the line is backspaced away at draw time
+                    SC_FLAP -> { sy *= max(0.02f, 1f - xe); a *= 1f - xe * 0.5f }
+                    SC_ORBIT -> {
+                        val ang = sg * xe * 1.8f
+                        val vx = u.rx * d * 0.9f * xe
+                        val vy = u.ry * d * 0.9f * xe
+                        tx += vx * cos(ang) - vy * sin(ang)
+                        ty += vx * sin(ang) + vy * cos(ang)
+                        rot -= sg * 60f * xe
+                        sx *= 1f - 0.5f * xe; sy *= 1f - 0.5f * xe
+                        a *= 1f - xe
+                    }
                 }
             } else if (cfg.breathe && te > 0.5f) {
                 // settled words keep breathing a little
@@ -976,20 +1106,25 @@ class StageView(ctx: Context) : View(ctx) {
             if (skx != 0f) c.skew(skx, 0f)
             c.scale(sx, sy)
             pReel.shader = null
-            if (long && rp < 1f) {
+            val special = sc.type == SC_TYPE || sc.type == SC_FLAP
+            if (long && rp < 1f && !special) {
                 // held note: the word fills up as it is sung
                 val p = rp.coerceIn(0f, 1f)
                 val f = disp * 0.5f
                 val e = -tw / 2f - f + p * (tw + 2f * f)
                 pReel.color = Color.WHITE
                 pReel.shader = LinearGradient(
-                    e - f, 0f, e + f, 0f, scaled(tint, level * a), scaled(tint, 0.4f * level * a), Shader.TileMode.CLAMP
+                    e - f, 0f, e + f, 0f, fade(tint, level * a), fade(tint, 0.4f * level * a), Shader.TileMode.CLAMP
                 )
-            } else pReel.color = scaled(tint, level * a)
+            } else pReel.color = fade(tint, level * a)
             val g = if (cfg.glow && long && rp > 0f && rp < 1f) sin(PI.toFloat() * rp) else 0f
             if (g > 0f) pReel.setShadowLayer(disp * 0.2f * g + 0.5f, 0f, 0f, withAlpha(glow, 0.65f * g * a))
             val nn = u.text.length
-            if (cfg.wave && hero && u.latin && long && rp > 0f && rp < 1f && nn in 2..24) {
+            if (sc.type == SC_TYPE) {
+                drawTyped(c, u, tw, disp, te, spd, exit, k == latest && exit < 0f, now, fade(tint, level * a))
+            } else if (sc.type == SC_FLAP) {
+                drawFlap(c, u, tw, disp, te, spd, a)
+            } else if (cfg.wave && hero && u.latin && long && rp > 0f && rp < 1f && nn in 2..24) {
                 val wave = rp * 1.25f - 0.12f
                 val x0 = -tw / 2f
                 for (q in 0 until nn) {
@@ -1006,6 +1141,69 @@ class StageView(ctx: Context) : View(ctx) {
         c.restore()
     }
 
+    /** Typewriter: letters appear one at a time behind a block cursor; on exit they're backspaced. */
+    private fun drawTyped(c: Canvas, u: RU, tw: Float, disp: Float, te: Float, spd: Float, exit: Float, cursor: Boolean, now: Long, col: Int) {
+        val n = u.text.length
+        val window = (min(u.next, u.start + 1200L) - u.start).coerceIn(150L, 1200L)
+        val per = (window * 0.7f / max(1, n)).coerceIn(14f, 55f) / spd
+        var k = if (!u.latin) n else min(n, (te * 1000f / per).toInt() + 1)
+        if (exit >= 0f) k = min(k, (n * (1f - exit * 1.2f)).toInt().coerceAtLeast(0))
+        pReel.color = col
+        if (k > 0) c.drawText(u.text, 0, k, -tw / 2f, disp * 0.35f, pReel)
+        if (cursor && (k < n || (now / 530) % 2 == 0L)) {
+            val x = -tw / 2f + (if (k > 0) pReel.measureText(u.text, 0, k) else 0f) + disp * 0.05f
+            pFill.color = col
+            c.drawRect(x, disp * 0.35f - disp * 0.74f, x + disp * 0.085f, disp * 0.35f + disp * 0.06f, pFill)
+        }
+    }
+
+    /** Split-flap board: each letter sits on its own tile and flips through the alphabet before landing. */
+    private fun drawFlap(c: Canvas, u: RU, tw: Float, disp: Float, te: Float, spd: Float, a: Float) {
+        val n = u.text.length
+        val col = pReel.color
+        val top = disp * 0.35f - disp * 0.93f
+        val bot = disp * 0.35f + disp * 0.20f
+        val mid = (top + bot) / 2f
+        val tile = Color.rgb(24, 24, 24)
+        if (!u.latin || n > 24) {
+            // complex scripts can't be split into letters: the whole word flips down once
+            val f = spring(te, 2.6f, 0.9f).coerceIn(0.02f, 1.2f)
+            pFill.color = fade(tile, a)
+            c.drawRoundRect(-tw / 2f - disp * 0.08f, top, tw / 2f + disp * 0.08f, bot, disp * 0.08f, disp * 0.08f, pFill)
+            c.save(); c.scale(1f, f, 0f, mid)
+            c.drawText(u.text, -tw / 2f, disp * 0.35f, pReel)
+            c.restore()
+            pFill.color = Color.BLACK
+            c.drawRect(-tw / 2f - disp * 0.08f, mid - disp * 0.012f, tw / 2f + disp * 0.08f, mid + disp * 0.012f, pFill)
+            return
+        }
+        val x0 = -tw / 2f
+        val step = 55f / spd
+        for (q in 0 until n) {
+            val ch = u.text[q]
+            val xq = x0 + pReel.getRunAdvance(u.text, 0, n, 0, n, false, q)
+            val xr = x0 + pReel.getRunAdvance(u.text, 0, n, 0, n, false, q + 1)
+            if (ch.isWhitespace()) continue
+            val l = xq + disp * 0.012f
+            val r = xr - disp * 0.012f
+            pFill.color = fade(tile, a)
+            c.drawRoundRect(l, top, r, bot, disp * 0.07f, disp * 0.07f, pFill)
+            val settle = (0.20f + 0.06f * q) / spd
+            pReel.color = col
+            if (te < settle && ch.isLetterOrDigit()) {
+                val tick = (te * 1000f / step).toInt()
+                var rc = FLAP_POOL[(rand(u.seed, q * 31 + tick) * (FLAP_POOL.length - 1)).toInt()].toString()
+                if (ch.isLowerCase()) rc = rc.lowercase(Locale.ROOT)
+                val frac = (te * 1000f % step) / step
+                c.save(); c.scale(1f, 0.3f + 0.7f * abs(cos(frac * PI.toFloat())), 0f, mid)
+                c.drawText(rc, (l + r) / 2f - pReel.measureText(rc) / 2f, disp * 0.35f, pReel)
+                c.restore()
+            } else c.drawText(u.text, q, q + 1, xq, disp * 0.35f, pReel)
+            pFill.color = Color.BLACK
+            c.drawRect(l, mid - disp * 0.012f, r, mid + disp * 0.012f, pFill)
+        }
+    }
+
     private fun drawReelDots(c: Canvas, gap: Line?, t: Long, now: Long, a: Float) {
         val w = width.toFloat()
         val h = height.toFloat()
@@ -1019,7 +1217,7 @@ class StageView(ctx: Context) : View(ctx) {
         for (k in 0 until 3) {
             val fill = (gp * 3f - k).coerceIn(0f, 1f)
             val hop = max(0f, sin(now / 520f - k * 0.7f)) * r * 1.4f
-            pFill.color = scaled(glow, (0.22f + 0.78f * fill) * a)
+            pFill.color = fade(glow, (0.22f + 0.78f * fill) * a)
             c.drawCircle(w / 2f + (k - 1) * r * 3.6f, cy - hop, r * breathe, pFill)
         }
     }
@@ -1039,7 +1237,7 @@ class StageView(ctx: Context) : View(ctx) {
         val bob = sin(now() / 2600f * 2f * PI.toFloat()) * d * 0.006f
         val tt = TextUtils.ellipsize(title, pReel, w * 0.86f, TextUtils.TruncateAt.END).toString()
         pReel.shader = null
-        pReel.color = scaled(heroTint, 0.95f * a)
+        pReel.color = fade(heroTint, 0.95f * a)
         c.drawText(tt, (w - pReel.measureText(tt)) / 2f, h * 0.47f + bob, pReel)
         if (tr.artist.isNotBlank()) {
             style(FUNC, d * 0.07f)
@@ -1224,18 +1422,32 @@ class StageView(ctx: Context) : View(ctx) {
         if (aCtl > 0.01f && mode != Mode.IDLE) drawControls(c, aCtl, barY)
     }
 
+    private val iconPath = android.graphics.Path()
+    private val pScrim = Paint()
+    private var scrimH = 0f
+
+    /** Darkens the lower part of the screen while the controls are up, so they read over the lyrics. */
+    private fun drawScrim(c: Canvas) {
+        val h = height.toFloat()
+        val top = h * (if (land) 0.30f else 0.55f)
+        if (scrimH != h) {
+            scrimH = h
+            pScrim.shader = LinearGradient(0f, top, 0f, h, intArrayOf(Color.TRANSPARENT, 0xE6000000.toInt(), 0xF2000000.toInt()),
+                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        }
+        pScrim.alpha = a255(aCtl)
+        c.drawRect(0f, top, width.toFloat(), h, pScrim)
+    }
+
     private fun drawControls(c: Canvas, a: Float, barY: Float) {
         val w = width.toFloat()
         val y = barY - 26f * dp
-        pSmall.textSize = ts * 0.32f
-        pSmall.alpha = a255(0.42f * a)
-        val label = (lyrics?.label ?: if (searching) "searching…" else "no lyrics") + "   ·   double-tap to switch style   ·   hold for settings"
-        c.drawText(label, padL, y - ts * 1.0f, pSmall)
+        val pad = 14f * dp
 
+        // main row, left: sync offset for the current speaker
         pSemi.textSize = ts * 0.62f
         pSmall.textSize = ts * 0.40f
         var x = padL
-        val pad = 14f * dp
         pSemi.alpha = a255(0.85f * a)
         val mw = pSemi.measureText("−")
         c.drawText("−", x, y, pSemi)
@@ -1250,20 +1462,74 @@ class StageView(ctx: Context) : View(ctx) {
         rPlus.set(x - pad, y - ts * 0.9f, x + pw + pad, y + pad)
         x += pw + 16f * dp
         pSmall.alpha = a255(0.30f * a)
-        c.drawText("sync", x, y - ts * 0.04f, pSmall)
+        val syncLabel = if (outputName.isEmpty()) "sync" else "sync  ·  $outputName"
+        val sl = TextUtils.ellipsize(syncLabel, pSmall, max(ts, w * 0.30f), TextUtils.TruncateAt.END).toString()
+        c.drawText(sl, x, y - ts * 0.04f, pSmall)
+        val leftEnd = x + pSmall.measureText(sl) + 24f * dp
 
-        val rt = "search again"
-        val rw = pSmall.measureText(rt)
-        val rx = w - padR - rw
-        pSmall.alpha = a255(0.70f * a)
-        c.drawText(rt, rx, y - ts * 0.04f, pSmall)
-        rRetry.set(rx - pad, y - ts * 0.9f, rx + rw + pad, y + pad)
+        // main row, right: text buttons, wrapping upwards if they'd run into the sync controls
+        val buttons = listOf("search again" to rRetry, "settings" to rSettings, "history" to rHistory, "share" to rShare)
+        var bx = w - padR
+        var by = y
+        var rows = 1
+        for ((label, r) in buttons) {
+            val bw = pSmall.measureText(label)
+            if (bx - bw < (if (rows == 1) leftEnd else padL)) { bx = w - padR; by -= ts * 0.95f; rows++ }
+            val lx = bx - bw
+            pSmall.alpha = a255((if (label == "share") 0.85f else 0.70f) * a)
+            c.drawText(label, lx, by - ts * 0.04f, pSmall)
+            r.set(lx - pad * 0.6f, by - ts * 0.8f, bx + pad * 0.6f, by + pad * 0.6f)
+            bx = lx - 26f * dp
+        }
 
-        val st = "settings"
-        val sw = pSmall.measureText(st)
-        val sx = rx - 28f * dp - sw
-        c.drawText(st, sx, y - ts * 0.04f, pSmall)
-        rSettings.set(sx - pad, y - ts * 0.9f, sx + sw + pad * 0.5f, y + pad)
+        // transport: previous, play / pause, next (controls whichever app is playing)
+        val yT = y - (rows - 1) * ts * 0.95f - ts * 1.45f
+        val s = ts * 0.26f
+        val gap = ts * 1.7f
+        val cx = w / 2f
+        pFill.color = Color.WHITE
+        pFill.alpha = a255(0.85f * a)
+        drawIcon(c, 0, cx - gap, yT, s * 0.85f)
+        drawIcon(c, if (playing) 2 else 1, cx, yT, s * 1.1f)
+        drawIcon(c, 3, cx + gap, yT, s * 0.85f)
+        val hr = ts * 0.75f
+        rPrev.set(cx - gap - hr, yT - hr, cx - gap + hr, yT + hr)
+        rPlay.set(cx - hr, yT - hr, cx + hr, yT + hr)
+        rNext.set(cx + gap - hr, yT - hr, cx + gap + hr, yT + hr)
+
+        // what we found + how to drive it
+        pSmall.textSize = ts * 0.32f
+        pSmall.alpha = a255(0.42f * a)
+        val parts = arrayListOf(lyrics?.label ?: if (searching) "searching…" else "no lyrics")
+        if (cfg.swipe) parts += "swipe to skip"
+        parts += "double-tap to switch style"
+        parts += "hold for settings"
+        var hl = parts.joinToString("   ·   ")
+        while (parts.size > 1 && pSmall.measureText(hl) > w - padL - padR) { parts.removeAt(parts.size - 1); hl = parts.joinToString("   ·   ") }
+        c.drawText(hl, padL, yT - ts * 1.05f, pSmall)
+    }
+
+    /** 0 previous, 1 play, 2 pause, 3 next; centred on (cx, cy), half-height s. */
+    private fun drawIcon(c: Canvas, kind: Int, cx: Float, cy: Float, s: Float) {
+        val p = iconPath
+        p.reset()
+        when (kind) {
+            1 -> { p.moveTo(cx - s * 0.75f, cy - s); p.lineTo(cx + s, cy); p.lineTo(cx - s * 0.75f, cy + s); p.close() }
+            2 -> {
+                c.drawRoundRect(cx - s * 0.8f, cy - s, cx - s * 0.22f, cy + s, s * 0.15f, s * 0.15f, pFill)
+                c.drawRoundRect(cx + s * 0.22f, cy - s, cx + s * 0.8f, cy + s, s * 0.15f, s * 0.15f, pFill)
+                return
+            }
+            0 -> {
+                c.drawRoundRect(cx - s * 1.05f, cy - s, cx - s * 0.75f, cy + s, s * 0.1f, s * 0.1f, pFill)
+                p.moveTo(cx + s * 0.95f, cy - s); p.lineTo(cx - s * 0.6f, cy); p.lineTo(cx + s * 0.95f, cy + s); p.close()
+            }
+            3 -> {
+                c.drawRoundRect(cx + s * 0.75f, cy - s, cx + s * 1.05f, cy + s, s * 0.1f, s * 0.1f, pFill)
+                p.moveTo(cx - s * 0.95f, cy - s); p.lineTo(cx + s * 0.6f, cy); p.lineTo(cx - s * 0.95f, cy + s); p.close()
+            }
+        }
+        c.drawPath(p, pFill)
     }
 
     // ----------------------------------------------------------------- touch
@@ -1297,6 +1563,17 @@ class StageView(ctx: Context) : View(ctx) {
         override fun onLongPress(e: MotionEvent) {
             if (!dragging) listener?.onOpenSettings()
         }
+        override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+            val st = e1 ?: return false
+            val dx = e2.x - st.x
+            val dy = e2.y - st.y
+            if (!cfg.swipe || dragging || !access || track == null) return false
+            if (abs(dx) > 70f * dp && abs(dx) > abs(dy) * 1.6f && abs(vx) > 500f) {
+                listener?.onSkip(dx < 0)
+                return true
+            }
+            return false
+        }
         override fun onDoubleTap(e: MotionEvent): Boolean {
             if (access && lyrics != null && lyrics!!.sync != Sync.PLAIN) toggleStyle()
             return true
@@ -1311,6 +1588,11 @@ class StageView(ctx: Context) : View(ctx) {
                 rPlus.contains(x, y) -> { listener?.onOffset(250); ctlUntil = now + 5000 }
                 rRetry.contains(x, y) -> { listener?.onRetry(); ctlUntil = now + 2500 }
                 rSettings.contains(x, y) -> { ctlUntil = 0; listener?.onOpenSettings() }
+                rHistory.contains(x, y) -> { ctlUntil = 0; listener?.onOpenHistory() }
+                rShare.contains(x, y) -> { ctlUntil = now + 2500; listener?.onShare() }
+                rPrev.contains(x, y) -> { listener?.onSkip(false); ctlUntil = now + 5000 }
+                rPlay.contains(x, y) -> { listener?.onPlayPause(); ctlUntil = now + 5000 }
+                rNext.contains(x, y) -> { listener?.onSkip(true); ctlUntil = now + 5000 }
                 else -> ctlUntil = 0
             }
             return
@@ -1333,12 +1615,15 @@ class StageView(ctx: Context) : View(ctx) {
     private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
     private fun ease(x: Float) = x * x * (3f - 2f * x)
     private fun easeOutBack(x: Float): Float { val c1 = 1.70158f; val y = x - 1f; return 1f + (c1 + 1f) * y * y * y + c1 * y * y }
+    /** Colour at brightness [f]: opaque grey on pure black (no glyph-overlap seams), real alpha over the album glow. */
+    private fun fade(c: Int, f: Float): Int = if (glowOn) withAlpha(c, f) else scaled(c, f)
+    private var glowOn = false
     private fun scaled(c: Int, f: Float): Int { val k = f.coerceIn(0f, 1f); return Color.rgb((Color.red(c) * k).toInt(), (Color.green(c) * k).toInt(), (Color.blue(c) * k).toInt()) }
     private fun now() = SystemClock.uptimeMillis()
     private fun easeInOut(x: Float) = if (x < 0.5f) 4f * x * x * x else 1f - (-2f * x + 2f).let { it * it * it } / 2f
     private fun easeOut(x: Float) = 1f - (1f - x) * (1f - x) * (1f - x)
     /** Opaque grey == white at that alpha on pure black, but without glyph-overlap seams. */
-    private fun gray(f: Float): Int { val v = a255(f); return Color.rgb(v, v, v) }
+    private fun gray(f: Float): Int = fade(Color.WHITE, f)
     private fun a255(f: Float) = (f.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
     private fun withAlpha(c: Int, f: Float) = Color.argb(a255(f), Color.red(c), Color.green(c), Color.blue(c))
     private fun blend(a: Int, b: Int, t: Float) = Color.rgb(

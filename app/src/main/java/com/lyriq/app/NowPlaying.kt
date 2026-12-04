@@ -127,6 +127,29 @@ class NowPlaying(private val ctx: Context, private val onChange: () -> Unit) {
         return s == PlaybackState.STATE_PLAYING || s == PlaybackState.STATE_BUFFERING
     }
 
+    // transport (whichever app is playing)
+    fun playPause() {
+        val c = controller ?: return
+        if (isPlaying()) c.transportControls.pause() else c.transportControls.play()
+    }
+
+    fun next() { controller?.transportControls?.skipToNext() }
+
+    /** Like a car stereo: restarts the song if we're more than a few seconds in. */
+    fun previous() {
+        val c = controller ?: return
+        if (position() > 4000) c.transportControls.seekTo(0) else c.transportControls.skipToPrevious()
+    }
+
+    /** Name of the app that's playing, e.g. "Spotify". */
+    fun appName(): String? {
+        val pkg = controller?.packageName ?: return null
+        return try {
+            val pm = ctx.packageManager
+            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+        } catch (e: Exception) { null }
+    }
+
     fun position(): Long {
         val s = controller?.playbackState ?: return 0
         var p = s.position
